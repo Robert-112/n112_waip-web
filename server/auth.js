@@ -189,13 +189,55 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
     headers: ["x-ssl-client-dn"],
   };
 
+  // CN aus dem Subject-DN des Client-Zertifikats lesen, unabhängig von der Reihenfolge der Bestandteile
+  // (ältere iPad-Zertifikate: "CN=…,OU=…,OU=…", neuere: "OU=…,OU=,CN=…"). Unterstützt RFC-2253-Format
+  // ("CN=a,OU=b", Escapes wie "\," oder "\2C") und das alte nginx-Format ("/OU=b/CN=a").
+  const cnAusDn = (dn) => {
+    if (!dn) return null;
+    const text = String(dn).trim();
+    const teile = [];
+    if (text.startsWith("/")) {
+      teile.push(...text.split("/"));
+    } else {
+      let aktuell = "";
+      for (let i = 0; i < text.length; i++) {
+        const z = text[i];
+        if (z === "\\" && i + 1 < text.length) {
+          aktuell += z + text[++i];
+        } else if (z === "," || z === "+" || z === ";") {
+          teile.push(aktuell);
+          aktuell = "";
+        } else {
+          aktuell += z;
+        }
+      }
+      teile.push(aktuell);
+    }
+    for (const teil of teile) {
+      const pos = teil.indexOf("=");
+      if (pos < 0) continue;
+      if (teil.slice(0, pos).trim().toUpperCase() !== "CN") continue;
+      const wert = teil
+        .slice(pos + 1)
+        .trim()
+        .replace(/\\([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+        .replace(/\\(.)/g, "$1");
+      if (wert) return wert;
+    }
+    return null;
+  };
+
   // Trusted Header Strategie für Client-Zertifikate
   passport.use(
     new CertStrategy(certOptions, async (requestHeaders, done) => {
       try {
         // Überprüfen, ob der Header x-ssl-client-dn vorhanden ist und daraus DN und CN extrahieren
         const dn = requestHeaders["x-ssl-client-dn"];
-        const cn = dn.split(",")[0].split("=")[1];
+        const cn = cnAusDn(dn);
+        if (!cn) {
+          logger.log("debug", "Kein CN im Client-Zertifikat gefunden: " + dn);
+          return done(null, false);
+        }
 
         // User anhand des CN (Common Name) aus der Datenbank holen
         let user_id = await sql.auth_certstrategy_userid(cn);
@@ -569,5 +611,6 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
     createUser: createUser,
     deleteUser: deleteUser,
     editUser: editUser,
+    cnAusDn: cnAusDn,
   };
 };

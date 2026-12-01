@@ -277,6 +277,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 - Socket.IO: Clients mit socket.io-client 2.x (Engine.IO-Protokoll 3) werden wieder zugelassen (`allowEIO3`), z.B. das Standby-Skript älterer Wachalarm-Kiosk-Images bis 1.4; sie wurden bisher mit „Unsupported protocol version“ (Code 5) abgelehnt. Eine Sperre dieser Anfragen im vorgeschalteten Proxy (z.B. nginx `return 444` für `EIO≠4`) muss entfernt werden
 - Socket.IO: Clients, die sich direkt per WebSocket ohne vorheriges Polling verbinden (z.B. Standby-Skript der Kiosk-Images 07/2024 und 1.5), werden nicht mehr nach der halben Session-Laufzeit mit „failed to load session“ getrennt
 - Log: Verbinden, Trennen und Verbindungsfehler nennen die Art des Clients (Browser, Python, socket.io 2, nur WebSocket, Node.js), Elasticsearch-Feld `wachalarm.client_art`. Für Elasticsearch die Feld-Zuordnung aus `elastic/es-setup.txt` (Schritt 2) erneut ausführen
+- Anmeldung per Client-Zertifikat: der CN wird unabhängig von der Reihenfolge im Zertifikats-Subject gelesen. Neuere iPad-Zertifikate (`OU=…,OU=,CN=…` statt `CN=…,OU=…`) wurden bisher abgelehnt, weil immer der erste Bestandteil als CN galt
 
 ## 2.2.3-b (November 2026)
 
