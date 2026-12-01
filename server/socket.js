@@ -2,7 +2,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
   // Socket.IO-Konfigurationen
 
   // Fehlgeschlagene Verbindungsaufbauten (z.B. unbekannte Session-ID nach Neustart, ungültiger Transport,
-  // Code 5 = veralteter Client mit socket.io 2.x / EIO=3, meist Skripte, die sich in einer Schleife neu verbinden).
+  // Code 5 = nicht unterstütztes Protokoll; seit allowEIO3 in index.js sind auch socket.io-2-Clients erlaubt).
   // Pro IP und Fehlercode wird nur der erste Fehler eines Zeitfensters als Warnung geschrieben, weitere
   // werden gezählt und nach Ablauf des Fensters als eine Zusammenfassung protokolliert.
   const VERBINDUNGSFEHLER_FENSTER_MS = 10 * 60 * 1000;
@@ -12,12 +12,46 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
   // Query-Werte stammen vom Client: nur kurze, harmlose Zeichen übernehmen
   const query_wert = (wert) => (typeof wert === "string" && wert !== "" ? wert.replace(/[^\w.-]/g, "").slice(0, 16) : "-");
 
+  // Art des Clients für die spätere Auswertung im Log grob einordnen (User-Agent und Merkmale der ersten Anfrage).
+  // Nur ein Hinweis, Clients können das beliebig vortäuschen.
+  const CLIENT_ARTEN = {
+    browser: "Browser",
+    python: "Python",
+    socketio2: "socket.io 2 (z.B. Kiosk-Standby bis 1.4)",
+    "nur-websocket": "nur WebSocket (z.B. Kiosk-Standby 1.5)",
+    node: "Node.js",
+    sonstiges: "sonstiger Client",
+    unbekannt: "unbekannt",
+  };
+  const client_art_ermitteln = (user_agent, query) => {
+    const ua = String(user_agent || "");
+    query = query || {};
+    if (/^Mozilla\//.test(ua)) return "browser";
+    // python-engineio hängt time.time() als t=1795695033.8089526 an, Browser und Node einen kurzen Zeichencode
+    if (/python|aiohttp|urllib/i.test(ua) || /^\d{9,}\.\d+$/.test(String(query.t || ""))) return "python";
+    if (query.EIO !== "4") return "socketio2";
+    if (query.transport === "websocket") return "nur-websocket";
+    if (/node|undici|axios|got\b/i.test(ua)) return "node";
+    return ua ? "sonstiges" : "unbekannt";
+  };
+  const client_info = (user_agent, query) => {
+    const art = client_art_ermitteln(user_agent, query);
+    const eio = query_wert((query || {}).EIO);
+    const transport = query_wert((query || {}).transport);
+    return { art, eio, transport, text: `${CLIENT_ARTEN[art]}, EIO=${eio}, ${transport}` };
+  };
+  // je Socket einmal aus der ersten Anfrage (Handshake) ermitteln
+  const socket_client = (socket) => {
+    if (!socket.data.client) socket.data.client = client_info(socket.handshake.headers["user-agent"], socket.handshake.query);
+    return socket.data.client;
+  };
+
   const verbindungsfehler_zusammenfassen = (eintrag) => {
     if (eintrag.unterdrueckt === 0) return;
     const minuten = Math.max(1, Math.round((Date.now() - eintrag.beginn) / 60000));
     logger.event(
       `Socket.IO-Verbindungsfehler von ${eintrag.fields.client_ip}: ${eintrag.unterdrueckt} weitere in ${minuten} Min. ` +
-        `(${eintrag.message}, Code ${eintrag.code}, EIO=${eintrag.eio}, Transport ${eintrag.transport})`,
+        `(${eintrag.message}, Code ${eintrag.code}, ${eintrag.client.text})`,
       {
         ...eintrag.fields,
         level: "warn",
@@ -28,8 +62,9 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
         reason: eintrag.message,
         wachalarm: {
           socket_fehlercode: eintrag.code,
-          socket_eio: eintrag.eio,
-          socket_transport: eintrag.transport,
+          client_art: eintrag.client.art,
+          socket_eio: eintrag.client.eio,
+          socket_transport: eintrag.client.transport,
           anzahl_unterdrueckt: eintrag.unterdrueckt,
         },
       }
@@ -38,9 +73,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
 
   io.engine.on("connection_error", (err) => {
     const fields = err.req ? logger.from_req(err.req) : {};
-    const query = (err.req && err.req._query) || {};
-    const eio = query_wert(query.EIO);
-    const transport = query_wert(query.transport);
+    const client = client_info(err.req && err.req.headers["user-agent"], err.req && err.req._query);
     const schluessel = `${fields.client_ip}|${err.code}`;
     const jetzt = Date.now();
 
@@ -55,11 +88,11 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
     }
     // Schutz vor unbegrenztem Wachstum bei sehr vielen Adressen: dann ohne Zählung weiter protokollieren
     if (verbindungsfehler.size < VERBINDUNGSFEHLER_MAX_EINTRAEGE) {
-      verbindungsfehler.set(schluessel, { fields, code: err.code, message: err.message, eio, transport, beginn: jetzt, unterdrueckt: 0 });
+      verbindungsfehler.set(schluessel, { fields, code: err.code, message: err.message, client, beginn: jetzt, unterdrueckt: 0 });
     }
 
     logger.event(
-      `Socket.IO-Verbindungsfehler von ${fields.client_ip}: ${err.message} (Code ${err.code}, EIO=${eio}, Transport ${transport})` +
+      `Socket.IO-Verbindungsfehler von ${fields.client_ip}: ${err.message} (Code ${err.code}, ${client.text})` +
         ` – weitere gleiche Fehler dieser IP werden ${VERBINDUNGSFEHLER_FENSTER_MS / 60000} Min. lang nur gezählt`,
       {
         ...fields,
@@ -69,7 +102,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
         type: ["connection", "error"],
         outcome: "failure",
         reason: err.message,
-        wachalarm: { socket_fehlercode: err.code, socket_eio: eio, socket_transport: transport },
+        wachalarm: { socket_fehlercode: err.code, client_art: client.art, socket_eio: client.eio, socket_transport: client.transport },
       }
     );
   });
@@ -86,10 +119,21 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
   }, 60 * 1000).unref();
 
   // Gemeinsame Felder fuer Ereignisse eines Alarmmonitors/Dashboards
-  const socket_fields = (socket, remote_ip, extra) => ({
-    ...logger.from_socket(socket, remote_ip),
-    wachalarm: { socket_id: socket.id, namespace: socket.nsp.name, wache_nr: socket.data.wachen_nr, ...extra },
-  });
+  const socket_fields = (socket, remote_ip, extra) => {
+    const client = socket_client(socket);
+    return {
+      ...logger.from_socket(socket, remote_ip),
+      wachalarm: {
+        socket_id: socket.id,
+        namespace: socket.nsp.name,
+        wache_nr: socket.data.wachen_nr,
+        client_art: client.art,
+        socket_eio: client.eio,
+        socket_transport: client.transport,
+        ...extra,
+      },
+    };
+  };
 
   // angemeldeter Benutzer der Session (Passport-ID), null für Gäste. Eine abgelaufene Anmeldung über Keycloak
   // (siehe OIDC_<ID>_SESSION_STUNDEN) zählt als Gast, auch wenn die Session selbst noch läuft.
@@ -157,7 +201,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
             }
           } else {
             const user_name = socket.data.user ? socket.data.user.user : "Gast";
-            logger.event(`Fehler beim Erneuern der Session fuer ${remote_ip} (${socket.id} ${user_name}), Verbindung wird zurueckgesetzt: ${err.message}`, {
+            logger.event(`Fehler beim Erneuern der Session fuer ${remote_ip} (${socket.id} ${user_name}), Verbindung wird zurueckgesetzt: ${err.message} [${socket_client(socket).text}]`, {
               ...socket_fields(socket, remote_ip),
               level: "warn",
               action: "session-erneuerung",
@@ -182,7 +226,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
 
     // trennen protokollieren und Client-Socket aus DB löschen
     socket.on("disconnect", (reason, details) => {
-      logger.event(`Alarmmonitor von ${remote_ip} (${socket.id}) geschlossen. (Grund: ${reason})`, {
+      logger.event(`Alarmmonitor von ${remote_ip} (${socket.id}) geschlossen. (Grund: ${reason}) [${socket_client(socket).text}]`, {
         ...socket_fields(socket, remote_ip),
         action: "monitor-getrennt",
         category: ["network", "session"],
@@ -229,7 +273,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
         // Raum der Wache beitreten
         socket.data.wachen_nr = String(wachen_nr);
         socket.join(wachen_nr);
-        logger.event(`Alarmmonitor Nr. ${wachen_nr} wurde von ${remote_ip} (${socket.id}) aufgerufen.`, {
+        logger.event(`Alarmmonitor Nr. ${wachen_nr} wurde von ${remote_ip} (${socket.id}) aufgerufen. [${socket_client(socket).text}]`, {
           ...socket_fields(socket, remote_ip, { rechte: socket.data.user.permissions }),
           db: "waip",
           action: "monitor-verbunden",
@@ -374,7 +418,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
 
     // trennen protokollieren und Client-Socket aus DB löschen
     socket.on("disconnect", (reason, details) => {
-      logger.event(`Dashboard von ${remote_ip} (${socket.id}) geschlossen. (Grund: ${reason})`, {
+      logger.event(`Dashboard von ${remote_ip} (${socket.id}) geschlossen. (Grund: ${reason}) [${socket_client(socket).text}]`, {
         ...socket_fields(socket, remote_ip),
         action: "dashboard-getrennt",
         category: ["network", "session"],
@@ -409,7 +453,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
 
           // Dashboard/Einsatz scheint vorhanden/plausibel, Socket-Room beitreten
           socket.join(dbrd.uuid);
-          logger.event(`Dashboard mit der UUID ${uuid} wurde von ${remote_ip} (${socket.id}) aufgerufen.`, {
+          logger.event(`Dashboard mit der UUID ${uuid} wurde von ${remote_ip} (${socket.id}) aufgerufen. [${socket_client(socket).text}]`, {
             ...socket_fields(socket, remote_ip, { einsatz_uuid: dbrd.uuid, einsatz_id: dbrd.id, rechte: socket.data.user.permissions }),
             db: "dbrd",
             action: "dashboard-verbunden",

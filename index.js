@@ -13,6 +13,9 @@ const io = require("socket.io")(webserver, {
     origin: app_cfg.public.url,
     methods: ["GET", "POST"]
   },
+  // auch Clients mit socket.io-client 2.x (Engine.IO-Protokoll 3) zulassen, z.B. das Standby-Skript
+  // älterer Wachalarm-Kiosk-Images (bis 1.4). Ohne diese Option werden sie mit Code 5 abgelehnt.
+  allowEIO3: true,
 });
 
 const path = require("path");

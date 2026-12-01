@@ -94,7 +94,26 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
     };
   }
 
-  io.engine.use(onlyForHandshake(sessionMiddleware));
+  // Beim direkten WebSocket-Aufbau (ohne vorheriges Polling, z.B. Standby-Skript der Wachalarm-Kiosk-Images
+  // 07/2024 und 1.5 mit transports: ["websocket"]) ruft engine.io res.end() nicht auf. express-session speichert
+  // eine dabei neu angelegte Session deshalb nie, und der Session-Timer in socket.js trennt die Verbindung nach
+  // der halben Session-Laufzeit ("failed to load session"). Neue Sessions werden daher hier gespeichert.
+  // Nur wenn die Session noch nicht im Store liegt: save() einer bestehenden Session würde ihr altes
+  // Cookie-Ablaufdatum zurückschreiben (siehe Kommentar im Session-Timer in socket.js).
+  const sessionFuerSocket = (req, res, next) => {
+    sessionMiddleware(req, res, (err) => {
+      if (err || !req._query || req._query.transport !== "websocket" || !req.session) return next(err);
+      sessionStore.get(req.sessionID, (getErr, vorhanden) => {
+        if (getErr || vorhanden) return next();
+        req.session.save((saveErr) => {
+          if (saveErr) logger.log("warn", `Session für direkte WebSocket-Verbindung konnte nicht gespeichert werden: ${saveErr.message}`);
+          next();
+        });
+      });
+    });
+  };
+
+  io.engine.use(onlyForHandshake(sessionFuerSocket));
   io.engine.use(onlyForHandshake(passport.session()));
   io.engine.use(
     onlyForHandshake((req, res, next) => {
