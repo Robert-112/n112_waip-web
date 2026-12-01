@@ -344,7 +344,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
       if (!user) {
         // CN aus dem vom Proxy gesetzten Header (Zertifikat wurde dort bereits geprüft)
         const dn = req.headers["x-ssl-client-dn"];
-        const cn = dn ? String(dn).split(",")[0].split("=")[1] : null;
+        const cn = auth.cnAusDn(dn);
         logger.event(`Anmeldung per Client-Zertifikat fehlgeschlagen (${dn ? "kein Benutzer für CN " + cn : "kein Zertifikat"}).`, {
           ...logger.from_req(req),
           user: cn ? { name: cn } : undefined,
