@@ -127,6 +127,7 @@ module.exports = (bcrypt, app_cfg) => {
         user_name TEXT,
         user_permissions TEXT,
         user_agent TEXT,
+        user_id INTEGER,                  -- neu (Version 2.2.5): Benutzer-ID, Gäste NULL
         netzkopplung INTEGER,             -- neu: 0 = keine, 1 = alle, 2 = einzelne Internet-Testadressen erreichbar (1 und 2 = Verdacht auf Netzkopplung)
         netzkopplung_checked_at DATETIME, -- neu: Zeitpunkt der letzten Pruefung
         netzkopplung_erreichbar TEXT      -- neu: erreichbare Internet-Testadressen (Hostnamen, kommagetrennt)
@@ -301,6 +302,14 @@ module.exports = (bcrypt, app_cfg) => {
     } catch (e) {
       // Spalte existiert bereits, kein Handlungsbedarf
     }
+
+    // Migration: Benutzer-ID der Clients (Version 2.2.5, Übersicht „Alarmmonitore“)
+    try {
+      db.exec("ALTER TABLE waip_clients ADD COLUMN user_id INTEGER");
+      console.log("START - Migration: Spalte 'user_id' zur Tabelle waip_clients hinzugefuegt.");
+    } catch (e) {
+      // Spalte existiert bereits, kein Handlungsbedarf
+    }
   }
 
   // Wetter-Standorte für die Standby-Widgets (neu in Version 2.1.4, für neue und bestehende Datenbanken).
@@ -330,7 +339,7 @@ module.exports = (bcrypt, app_cfg) => {
   `);
 
   // Zusatzrollen der Benutzer (neu in Version 2.2), unabhängig von den Wachen-Rechten in "permissions",
-  // kommagetrennt, derzeit nur "datenpflege". Für neue und bestehende Datenbanken.
+  // kommagetrennt: "datenpflege", "wachenadmin" (ab 2.2.5). Für neue und bestehende Datenbanken.
   try {
     db.exec("ALTER TABLE waip_user ADD COLUMN rollen TEXT DEFAULT ''");
     console.log("START - Migration: Spalte 'rollen' zur Tabelle waip_user hinzugefuegt.");
@@ -393,6 +402,27 @@ module.exports = (bcrypt, app_cfg) => {
       archiviert_am DATETIME DEFAULT (DATETIME(CURRENT_TIMESTAMP, 'LOCALTIME'))
     );
     CREATE INDEX IF NOT EXISTS idx_waip_archiv_alarmzeit ON waip_archiv (alarmzeit);
+  `);
+
+  // Wachen-Admin (neu in Version 2.2.5, für neue und bestehende Datenbanken): Benutzer mit der Rolle
+  // "wachenadmin" verwalten die ihnen zugewiesenen Monitor-Benutzer (Status, Einstellungen, Beschreibung).
+  // waip_monitore merkt sich je Benutzer und aufgerufener Nummer (/waip/<nr>), wann ein Monitor zuletzt
+  // verbunden war, damit auch getrennte Monitore auffallen. Nur angemeldete Benutzer, keine Gäste.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS waip_user_zustaendig (
+      verwalter_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      PRIMARY KEY (verwalter_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_waip_user_zustaendig_user ON waip_user_zustaendig (user_id);
+    CREATE TABLE IF NOT EXISTS waip_monitore (
+      user_id INTEGER NOT NULL,
+      wache_nr TEXT NOT NULL,
+      letzte_ip TEXT,
+      erstmals DATETIME DEFAULT (DATETIME(CURRENT_TIMESTAMP, 'LOCALTIME')),
+      zuletzt_gesehen DATETIME DEFAULT (DATETIME(CURRENT_TIMESTAMP, 'LOCALTIME')),
+      PRIMARY KEY (user_id, wache_nr)
+    );
   `);
 
   console.log("START - Datenbank geöffnet.");

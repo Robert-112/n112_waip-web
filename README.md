@@ -206,10 +206,11 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
     - Pflege der Ticker-Quellen (Kalender der Leitstellen und Kreise)
     - Pflege von Ersetzungen für die Sprachansage, inkl. Probehören der Aussprache
 - Benutzer mit der lokalen Rolle "Datenpfleger" dürfen die Stammdaten pflegen (Wachen, Wetter-Standorte, Ticker-Quellen, Ersetzungen und Aussprache), sehen aber keine Benutzerverwaltung, Einsätze, verbundenen Clients und Logs
+- Benutzer mit der lokalen Rolle "Wachen-Admin" verwalten die ihnen zugewiesenen Monitor-Logins unter „Meine Monitore“: verbunden/Einsatz/getrennt mit „zuletzt gesehen“, Einstellungen, Beschreibung, Neuladen aus der Ferne. Rechte, Passwörter und die übrige Administration bleiben den Administratoren vorbehalten
 - optional melden sich Benutzer über eine zentrale Benutzerverwaltung (Keycloak bzw. OpenID Connect) an, auch mehrere Server oder Realms sind möglich (`OIDC_PROVIDER` in der `.env`):
     - eine Client-Rolle regelt, wer sich anmelden darf, die Wachen-Rechte kommen aus einem Gruppen-Attribut
     - das Konto wird bei der ersten Anmeldung angelegt, bestehende Konten werden über die Keycloak-ID verknüpft
-    - lokale Rollen (Administrator, Datenpfleger) und zusätzliche Wachen-Rechte werden nur im **`Wachalarm IP-Web`** vergeben
+    - lokale Rollen (Administrator, Datenpfleger, Wachen-Admin) und zusätzliche Wachen-Rechte werden nur im **`Wachalarm IP-Web`** vergeben
 
 ![Ersetzungen und Aussprache](docs/images/adm_ersetzungen.webp)
 
@@ -271,6 +272,13 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 ---
 
 # Versionsverlauf
+
+## 2.2.5 (Dezember 2026)
+
+- neue lokale Rolle **Wachen-Admin**: Die Administration weist ihm in der Benutzerverwaltung die Benutzer (Monitor-Logins) zu, für die er zuständig ist (auch Benutzer mehrerer Organisationen). Unter `Meine Monitore` sieht er je Login und aufgerufener Nummer, ob der Alarmmonitor im Standby, im Einsatz oder getrennt ist (mit „zuletzt gesehen“ und IP-Adresse). Er kann Einstellungen und Beschreibung dieser Benutzer ändern, verbundene Monitore neu laden und getrennte aus der Übersicht entfernen. Rechte, Passwörter, Keycloak, Netzkopplung und die übrige Administration sieht er nicht
+- neue Seite `Alarmmonitore` (Administration): dieselbe Übersicht für alle Benutzer. Logins, die gleichzeitig an mehreren Stellen verbunden sind (z.B. ein Login für `6606` an den Wachen `660601` und `660602`), werden hervorgehoben
+- Alarmmonitore merken sich je Benutzer und Nummer, wann sie zuletzt verbunden waren (neue Tabelle `waip_monitore`, Einträge nach 90 Tagen ohne Verbindung gelöscht); Zuständigkeiten in `waip_user_zustaendig`, `waip_clients` erhält die Benutzer-ID. Bestehende Datenbanken werden beim Start ergänzt
+- Log: neue Ereignisse `monitor-beschreibung`, `monitor-neu-laden`, `monitor-entfernt`, Felder `wachalarm.anzahl_monitore` und `wachalarm.anzahl_zustaendig`. Für Elasticsearch die Feld-Zuordnung aus `elastic/es-setup.txt` (Schritt 2) erneut ausführen
 
 ## 2.2.3-c (Dezember 2026)
 

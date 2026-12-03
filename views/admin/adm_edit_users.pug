@@ -3,6 +3,9 @@ extends ../layout
 block content
   //- Name eines Keycloak anhand seiner ID (OIDC_PROVIDER) für die Anzeige
   - const anmeldung_name = (id) => { const a = (anmeldungen || []).find((x) => x.id === id); return a ? a.name : id; }
+  //- Wachen-Admins je verwaltetem Benutzer (für die Anzeige „betreut von“)
+  - const benutzer_name = {}; (users || []).forEach((u) => { benutzer_name[u.id] = u.user; })
+  - const betreut_von = {}; Object.entries(zustaendig || {}).forEach(([v, ids]) => ids.forEach((id) => { (betreut_von[id] = betreut_von[id] || []).push(benutzer_name[v]); }))
   main(role='main')
     .container
       +seitenkopf('Benutzer und Rechte', 'Benutzer anlegen, bearbeiten und löschen.', 'bi-people-fill')
@@ -48,11 +51,17 @@ block content
                         i.bi.bi-shield-lock-fill.me-1(aria-hidden='true')
                         | Administrator
                     if String(val.rollen || '').split(',').includes('datenpflege')
-                      span.badge.text-bg-warning
+                      span.badge.text-bg-warning.me-1
                         i.bi.bi-exclamation-triangle-fill.me-1(aria-hidden='true')
                         | Datenpfleger
+                    if String(val.rollen || '').split(',').includes('wachenadmin')
+                      span.badge.text-bg-primary(title='Verwaltet die zugewiesenen Alarmmonitore')
+                        i.bi.bi-display.me-1(aria-hidden='true')
+                        | Wachen-Admin (#{(zustaendig[val.id] || []).length})
+                    if betreut_von[val.id]
+                      .small.text-body-secondary betreut von #{betreut_von[val.id].join(', ')}
                   td.text-end.text-nowrap
-                    button.btn.btn-sm.btn-primary.mx-1.bi-pencil-square(onclick='EditUser(this);', data-id=val.id, data-user=val.user, data-permissions_lokal=val.permissions_lokal, data-permissions_extern=val.permissions_extern, data-rechte_modus=val.rechte_modus, data-extern_aktualisiert=val.extern_aktualisiert || '', data-oidc_provider=val.oidc_provider || '', data-oidc_sub=val.oidc_sub || '', data-rollen=val.rollen || '', data-ip_address=val.ip_address, data-description=val.description)  Bearbeiten
+                    button.btn.btn-sm.btn-primary.mx-1.bi-pencil-square(onclick='EditUser(this);', data-id=val.id, data-user=val.user, data-permissions_lokal=val.permissions_lokal, data-permissions_extern=val.permissions_extern, data-rechte_modus=val.rechte_modus, data-extern_aktualisiert=val.extern_aktualisiert || '', data-oidc_provider=val.oidc_provider || '', data-oidc_sub=val.oidc_sub || '', data-rollen=val.rollen || '', data-zustaendig=(zustaendig[val.id] || []).join(','), data-ip_address=val.ip_address, data-description=val.description)  Bearbeiten
                     button.btn.btn-sm.btn-secondary.mx-1.bi-gear(type='button', onclick='EinstellungenUser(this);', data-id=val.id, data-user=val.user)  Einstellungen
                     form(action='/adm_edit_users', method='POST', style='display:inline-block;')
                       input(type="hidden" name="_csrf" value=csrf_token)
@@ -101,6 +110,28 @@ block content
                     i.bi.bi-exclamation-triangle-fill.me-1(aria-hidden='true')
                     | Datenpfleger
                   .form-text Darf Wachen, Wetter-Standorte, Ticker-Quellen sowie Ersetzungen und Aussprache für alle Leitstellen bearbeiten – das wirkt auf alle Alarmmonitore. Keine Benutzerverwaltung, Einsätze und Log.
+              .border.border-primary.rounded.bg-primary.bg-opacity-10.p-2.mt-2
+                .form-check
+                  input#rolle_wachenadmin.form-check-input(type='checkbox', name='rollen', value='wachenadmin')
+                  label.form-check-label.fw-bold(for='rolle_wachenadmin')
+                    i.bi.bi-display.me-1(aria-hidden='true')
+                    | Wachen-Admin
+                  .form-text Sieht, welche der unten gewählten Alarmmonitore verbunden sind, und darf deren Einstellungen und Beschreibung ändern sowie sie neu laden. Keine Rechte, Passwörter oder andere Benutzer.
+                #zustaendig_feld.d-none.mt-2
+                  label.form-label.small(for='zustaendig_suche') Zuständig für diese Benutzer
+                  input#zustaendig_suche.form-control.form-control-sm.mb-1(type='search', placeholder='Benutzer suchen …', autocomplete='off')
+                  #zustaendig_liste.border.rounded.bg-body.px-2.py-1(style='max-height: 14rem; overflow-y: auto;')
+                    if verwaltbar.length === 0
+                      .small.text-body-secondary Keine Benutzer vorhanden.
+                    each v in verwaltbar
+                      .form-check(data-suche=(v.user + ' ' + v.description).toLowerCase())
+                        input.form-check-input(type='checkbox', name='zustaendig', value=v.id, id='zustaendig_' + v.id)
+                        label.form-check-label(for='zustaendig_' + v.id)
+                          | #{v.user}
+                          if v.description
+                            span.small.text-body-secondary.ms-1 – #{v.description}
+                  .form-text#zustaendig_anzahl
+                  .form-text Administratoren, API-Benutzer und Benutzer mit Rollen können nicht zugewiesen werden.
               .form-text.text-muted Lokale Rollen werden nur hier im Wachalarm vergeben, nie über Keycloak.
             //- Wachen-Rechte entfallen für Administratoren (sehen ohnehin alle Wachalarme)
             fieldset#rechte_feld.mb-3
@@ -135,76 +166,10 @@ block content
           button.btn.btn-primary(type='submit', form="formModal", value='submit') Speichern
           button#userModalClose.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
 
-  //- persönliche Einstellungen eines Benutzers (wie unter „Einstellungen“ des Benutzers selbst)
-  #einstellungenModal.modal.fade(tabindex='-1', aria-labelledby='einstellungenTitel', aria-hidden='true')
-    .modal-dialog.modal-dialog-centered.modal-lg.modal-dialog-scrollable
-      .modal-content
-        .modal-header
-          h5#einstellungenTitel.modal-title Einstellungen
-          button.btn-close(type='button', data-bs-dismiss='modal', aria-label='Schließen')
-        .modal-body
-          form#einstellungenForm(action='/adm_edit_users/einstellungen', method='POST')
-            input(type='hidden', name='_csrf', value=csrf_token)
-            input#einst_user_id(type='hidden', name='user_id', value='')
-            p.small.text-body-secondary Persönliche Einstellungen des Benutzers. Standby-Änderungen gelten sofort auf allen seinen Alarmmonitoren, die Anzeigezeit ab dem nächsten Einsatz, die Kartenbreite nach dem Neuladen des Alarmmonitors.
-            .row.g-3.mb-3
-              .col-12.col-md-6
-                label.form-label(for='einst_reset') Anzeigezeit für Wachalarme (Minuten)
-                select#einst_reset.form-select(name='set_reset_counter')
-                  option(value='') Standard (#{anzeigezeit_standard} Min.)
-                  each _, i in Array(anzeigezeit_max)
-                    option(value=i+1)= i+1
-              .col-12.col-md-6
-                label.form-label(for='einst_karte') Kartenbreite im Alarmmonitor
-                select#einst_karte.form-select(name='karte_breite')
-                  option(value='') Standard
-                  each b in [20, 25, 30, 35, 40, 45, 50, 55, 60]
-                    option(value=b)= b + ' %'
-            h6.mt-2 Standby-Anzeige
-            .d-flex.flex-column.gap-3
-              .form-check.form-switch
-                input#einst_wetter.form-check-input(type='checkbox', role='switch', name='standby_wetter', disabled=!widgets_wetter_aktiv)
-                label.form-check-label(for='einst_wetter') Wetter und amtliche Unwetterwarnungen
-              div
-                .form-check.form-switch
-                  input#einst_kalender.form-check-input(type='checkbox', role='switch', name='standby_kalender', disabled=!widgets_kalender_aktiv)
-                  label.form-check-label(for='einst_kalender') Termine aus einem Kalender
-                label.form-label.mt-2(for='einst_ical') Öffentliche Kalender-Adresse (iCal/ICS)
-                input#einst_ical.form-control(type='url', name='ical_url', maxlength='2000', placeholder='https://…', disabled=!widgets_kalender_aktiv)
-                +kalender_status('ical_url')
-              div
-                label.form-label(for='einst_ticker') Kalender-Adresse für Ticker-Meldungen (iCal/ICS, optional)
-                input#einst_ticker.form-control(type='url', name='ticker_url', maxlength='2000', placeholder='https://…', disabled=!widgets_kalender_aktiv)
-                +kalender_status('ticker_url')
-              +kalender_hinweis(widgets_kalender_aktiv, widgets_kalender_erlaubt)
-        .modal-footer
-          button.btn.btn-primary(type='submit', form='einstellungenForm') Speichern
-          button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
-
-  script(src='/js/kalender_status.js')
-  script#einstellungen_daten(type='application/json')!= JSON.stringify(einstellungen || {}).replace(/</g, '\\u003c')
-  script.
-    const einstellungen_alle = JSON.parse(document.getElementById("einstellungen_daten").textContent);
-    let EinstellungenUser = function(knopf) {
-      const id = knopf.getAttribute("data-id");
-      const e = einstellungen_alle[id] || { standby: {} };
-      const form = document.getElementById("einstellungenForm");
-      form.reset();
-      document.getElementById("einstellungenTitel").textContent = "Einstellungen von " + knopf.getAttribute("data-user");
-      document.getElementById("einst_user_id").value = id;
-      document.getElementById("einst_reset").value = e.resetcounter ? String(e.resetcounter) : "";
-      document.getElementById("einst_karte").value = e.karte_breite == null ? "" : String(e.karte_breite);
-      document.getElementById("einst_wetter").checked = Boolean(e.standby.wetter);
-      document.getElementById("einst_kalender").checked = Boolean(e.standby.kalender);
-      document.getElementById("einst_ical").value = e.standby.ical_url || "";
-      document.getElementById("einst_ticker").value = e.standby.ticker_url || "";
-      bootstrap.Modal.getOrCreateInstance(document.getElementById("einstellungenModal")).show();
-      if (#{widgets_kalender_aktiv ? 'true' : 'false'} && (e.standby.ical_url || e.standby.ticker_url)) {
-        kalender_status_laden(form, "/adm_edit_users/kalender_status", { _csrf: form.elements._csrf.value, user_id: Number(id) });
-      } else {
-        form.querySelectorAll("[data-kalender-status]").forEach((z) => z.classList.add("d-none"));
-      }
-    }
+  //- persönliche Einstellungen eines Benutzers (gemeinsam mit der Seite „Alarmmonitore“)
+  - const einstellungen_action = '/adm_edit_users/einstellungen'
+  - const einstellungen_status_url = '/adm_edit_users/kalender_status'
+  include ../includes/einstellungen_dialog
 
   script.
     $('#formModal').trigger("reset");
@@ -220,6 +185,7 @@ block content
       $("#username").prop("required", true);
       $("#rechte_extern").text("–");
       $("#rechte_extern_zeit").text("");
+      $("#zustaendig_liste input[name=zustaendig]").prop("disabled", false);
       felder_umschalten();
       $('#userModal').modal('show');
     }
@@ -236,6 +202,11 @@ block content
       $("#rolle_admin").prop("checked", lokal == "admin");
       $("#waip_rights").val(lokal == "admin" ? "" : lokal);
       $("#rolle_datenpflege").prop("checked", wert("rollen").split(",").includes("datenpflege"));
+      $("#rolle_wachenadmin").prop("checked", wert("rollen").split(",").includes("wachenadmin"));
+      const zustaendig = wert("zustaendig").split(",");
+      $("#zustaendig_liste input[name=zustaendig]").each(function() { this.checked = zustaendig.includes(this.value); });
+      // sich selbst kann niemand verwalten
+      $("#zustaendig_liste input[name=zustaendig]").each(function() { this.disabled = this.value === wert("id"); });
       $("#anmeldung").val(wert("oidc_provider"));
       $("#oidc_sub").val(wert("oidc_sub"));
       $(wert("rechte_modus") == "ersetzen" ? "#modus_ersetzen" : "#modus_ergaenzen").prop("checked", true);
@@ -260,7 +231,21 @@ block content
       // ohne Keycloak sind Wachen-Rechte Pflicht, Administratoren brauchen keine
       $("#waip_rights").prop("required", !admin && !keycloak);
       // Administratoren dürfen ohnehin alles
-      $("#rolle_datenpflege").prop("disabled", admin);
-      if (admin) $("#rolle_datenpflege").prop("checked", false);
+      $("#rolle_datenpflege, #rolle_wachenadmin").prop("disabled", admin);
+      if (admin) $("#rolle_datenpflege, #rolle_wachenadmin").prop("checked", false);
+      $("#zustaendig_feld").toggleClass("d-none", !$("#rolle_wachenadmin").is(":checked"));
+      $("#zustaendig_suche").val("");
+      zustaendig_filtern();
     }
-    $("#anmeldung, #rolle_admin").on("change", felder_umschalten);
+    // Liste der zuständigen Benutzer durchsuchen und Auswahl zählen
+    let zustaendig_filtern = function() {
+      const suche = ($("#zustaendig_suche").val() || "").toLowerCase().trim();
+      $("#zustaendig_liste [data-suche]").each(function() {
+        $(this).toggleClass("d-none", suche !== "" && !this.getAttribute("data-suche").includes(suche));
+      });
+      const n = $("#zustaendig_liste input[name=zustaendig]:checked").length;
+      $("#zustaendig_anzahl").text(n === 1 ? "1 Benutzer ausgewählt" : n + " Benutzer ausgewählt");
+    }
+    $("#anmeldung, #rolle_admin, #rolle_wachenadmin").on("change", felder_umschalten);
+    $("#zustaendig_suche").on("input", zustaendig_filtern);
+    $("#zustaendig_liste").on("change", "input[name=zustaendig]", zustaendig_filtern);

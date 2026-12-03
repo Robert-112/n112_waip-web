@@ -650,6 +650,14 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
       logger.log("error", `Fehler beim Aufräumen des Kurz-Archivs: ${error}`);
     }
 
+    // Alarmmonitore vergessen, die sich lange nicht gemeldet haben (Übersicht „Alarmmonitore“)
+    try {
+      const monitore_geloescht = sql.db_monitore_aufraeumen();
+      if (monitore_geloescht > 0) logger.log("log", `${monitore_geloescht} lange nicht verbundene(r) Alarmmonitor(e) aus der Übersicht entfernt.`);
+    } catch (error) {
+      logger.log("error", `Fehler beim Aufräumen der Alarmmonitor-Übersicht: ${error}`);
+    }
+
     // loeschen alter Sounddaten nach Alter
     const retentionMinutes = app_cfg.global.time_to_delete_waip;
     const retentionMs = retentionMinutes * 60 * 1000;
@@ -692,6 +700,21 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
     }
   };
 
+  // verbundene Alarmmonitore eines Benutzers (optional nur einer aufgerufenen Nummer) neu laden lassen.
+  // Der Monitor lädt erst, wenn der Server die Seite wirklich ausliefert (seite_sicher_neu_laden).
+  // Rückgabe: Anzahl der benachrichtigten Monitore
+  const monitore_neu_laden = (user_id, wache_nr) => {
+    let anzahl = 0;
+    for (const socket of io.of("/waip").sockets.values()) {
+      const u = socket.data && socket.data.user;
+      if (!u || u.id !== user_id) continue;
+      if (wache_nr !== undefined && wache_nr !== null && String(socket.data.wachen_nr) !== String(wache_nr)) continue;
+      socket.emit("io.neu_laden", null);
+      anzahl++;
+    }
+    return anzahl;
+  };
+
   // System alle xxx Sekunden aufräumen
   setInterval(system_cleanup_takt, app_cfg.global.system_cleanup_time);
 
@@ -705,5 +728,6 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
     rmld_verteilen_rooms: rmld_verteilen_rooms,
     dbrd_verteilen_socket: dbrd_verteilen_socket,
     routen_verteilen_socket: routen_verteilen_socket,
+    monitore_neu_laden: monitore_neu_laden,
   };
 };

@@ -894,6 +894,19 @@ socket.on("io.version", function (server_id) {
   }
 });
 
+// Neuladen auf Wunsch der Administration bzw. des Wachen-Admins (Seite „Alarmmonitore“)
+socket.on("io.neu_laden", function () {
+  if (seite_neu_laden_geplant) return;
+  seite_neu_laden_geplant = true;
+  $("#waipModal").modal("hide");
+  setTimeout(function () {
+    $("#waipModalTitle").text("Hinweis");
+    $("#waipModalBody").text("Der Alarmmonitor wird auf Wunsch der Administration neu geladen.");
+    $("#waipModal").modal("show");
+    seite_sicher_neu_laden(3000);
+  }, 500);
+});
+
 // ggf. Fehler ausgeben
 socket.on("io.error", function (data) {
   console.log("Error:", data);
