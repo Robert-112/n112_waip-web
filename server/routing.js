@@ -608,19 +608,12 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   // Einstellungen anzeigen
   app.get("/einstellungen", auth.ensureAuthenticated, async (req, res, next) => {
     try {
-      const data = await sql.db_user_get_config(req.user.id);
       res.render("user/user_config", {
         public: app_cfg.public,
         title: "Einstellungen",
         user: req.user,
-        user_reset_counter: data.resetcounter_eigen,
-        anzeigezeit_max: app_cfg.global.time_to_delete_waip,
-        anzeigezeit_standard: app_cfg.global.default_time_for_standby,
-        standby: sql.db_user_get_config_standby(req.user.id),
-        user_karte_breite: sql.db_user_get_config_karte(req.user.id),
-        widgets_wetter_aktiv: widgets.wetter_aktiv || widgets.waldbrand_aktiv,
-        widgets_kalender_aktiv: widgets.kalender_aktiv,
-        widgets_kalender_erlaubt: await widgets.erlaubte_kalender(),
+        werte: (await einstellungen_laden([req.user.id]))[req.user.id],
+        ...(await einstellungen_dialog_daten()),
         session_max_age: app_cfg.global.session_cookie_max_age,
         error: req.query.error || null,
         success: req.query.success || null,
@@ -630,34 +623,6 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
       logger.log("error", err);
       err.status = 500;
       next(err);
-    }
-  });
-
-  // Einstellungen zur Anzeigezeit speichern
-  app.post("/einstellungen_zeit", auth.ensureAuthenticated, async (req, res) => {
-    try {
-      const minuten = await sql.db_user_set_config_time(req.user.id, req.body.set_reset_counter);
-      res.redirect("/einstellungen?success=" + encodeURIComponent(`Anzeigezeit wurde gespeichert (${minuten === null ? "Standard" : minuten + " Minuten"}).`));
-    } catch (error) {
-      res.redirect("/einstellungen?error=" + encodeURIComponent(error.message));
-    }
-  });
-
-  // Einstellung zur Kartenbreite im Alarmmonitor speichern
-  app.post("/einstellungen_karte", auth.ensureAuthenticated, (req, res) => {
-    try {
-      const breite = sql.db_user_set_config_karte(req.user.id, req.body.karte_breite);
-      logger.event(`Kartenbreite von ${req.user.user} geändert (${breite === null ? "Standard" : breite + " %"}).`, {
-        ...logger.from_req(req),
-        action: "karte-einstellungen",
-        category: "configuration",
-        type: "change",
-        outcome: "success",
-      });
-      res.redirect("/einstellungen?success=" + encodeURIComponent("Kartenbreite wurde gespeichert. Geöffnete Alarmmonitore übernehmen sie nach dem Neuladen."));
-    } catch (error) {
-      logger.log("error", error);
-      res.redirect("/einstellungen?error=" + encodeURIComponent("Fehler beim Speichern der Kartenbreite."));
     }
   });
 
@@ -702,24 +667,15 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
     };
   };
 
-  // Einstellungen zur Standby-Anzeige speichern (Wetter/Kalender ein/aus, Kalender-Adresse)
-  app.post("/einstellungen_standby", auth.ensureAuthenticated, async (req, res) => {
+  // eigene Monitor-Einstellungen speichern (Anzeigezeit, Kartenbreite, Standby; Felder: monitor_einstellungen.pug)
+  app.post("/einstellungen", auth.ensureAuthenticated, async (req, res) => {
     const zurueck = (art, text) => res.redirect("/einstellungen?" + art + "=" + encodeURIComponent(text));
     try {
-      const r = await standby_speichern(req.user.id, req.body);
-      if (r.fehler) return zurueck("error", r.fehler);
-      logger.event(`Standby-Einstellungen von ${req.user.user} geändert (Wetter: ${r.wetter ? "an" : "aus"}, Kalender: ${r.kalender ? "an" : "aus"}, Ticker: ${r.ticker ? "an" : "aus"}).`, {
-        ...logger.from_req(req),
-        action: "standby-einstellungen",
-        category: "configuration",
-        type: "change",
-        outcome: "success",
-        wachalarm: { standby: r.log },
-      });
-      zurueck("success", "Einstellungen für die Standby-Anzeige wurden gespeichert.");
+      const r = await einstellungen_speichern(req, req.user);
+      zurueck(r.fehler ? "error" : "success", r.fehler || r.text);
     } catch (error) {
       logger.log("error", error);
-      zurueck("error", "Fehler beim Speichern der Standby-Einstellungen.");
+      zurueck("error", "Fehler beim Speichern der Einstellungen.");
     }
   });
 
@@ -951,18 +907,21 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
     widgets_kalender_erlaubt: await widgets.erlaubte_kalender(),
   });
 
-  // persönliche Einstellungen eines anderen Benutzers speichern (Administration und Wachen-Admin).
+  // Monitor-Einstellungen eines Benutzers speichern: die eigenen (Seite „Einstellungen“) oder die eines anderen
+  // (Administration, Wachen-Admin). Felder aus views/includes/monitor_einstellungen.pug.
   // Rückgabe: { fehler } oder { text } für die Erfolgsmeldung
   const einstellungen_speichern = async (req, ziel) => {
+    const eigene = Number(ziel.id) === Number(req.user.id);
+    const vor = eigene ? "" : `Einstellungen von ${ziel.user}: `;
     const minuten = Number(req.body.set_reset_counter);
     if (req.body.set_reset_counter && !(Number.isInteger(minuten) && minuten >= 1 && minuten <= app_cfg.global.time_to_delete_waip)) {
-      return { fehler: `Einstellungen von ${ziel.user}: Die Anzeigezeit muss zwischen 1 und ${app_cfg.global.time_to_delete_waip} Minuten liegen.` };
+      return { fehler: `${vor}Die Anzeigezeit muss zwischen 1 und ${app_cfg.global.time_to_delete_waip} Minuten liegen.` };
     }
     const r = await standby_speichern(ziel.id, req.body);
-    if (r.fehler) return { fehler: `Einstellungen von ${ziel.user}: ${r.fehler}` };
+    if (r.fehler) return { fehler: vor + r.fehler };
     await sql.db_user_set_config_time(ziel.id, req.body.set_reset_counter);
     const breite = sql.db_user_set_config_karte(ziel.id, req.body.karte_breite);
-    logger.event(`Einstellungen von ${ziel.user} durch ${req.user.user} geändert (Kartenbreite: ${breite === null ? "Standard" : breite + " %"}, Wetter: ${r.wetter ? "an" : "aus"}, Kalender: ${r.kalender ? "an" : "aus"}, Ticker: ${r.ticker ? "an" : "aus"}).`, {
+    logger.event(`Einstellungen von ${ziel.user}${eigene ? "" : " durch " + req.user.user} geändert (Anzeigezeit: ${req.body.set_reset_counter ? minuten + " Min." : "Standard"}, Kartenbreite: ${breite === null ? "Standard" : breite + " %"}, Wetter: ${r.wetter ? "an" : "aus"}, Kalender: ${r.kalender ? "an" : "aus"}, Ticker: ${r.ticker ? "an" : "aus"}).`, {
       ...logger.from_req(req),
       action: "benutzer-einstellungen",
       category: "configuration",
@@ -970,7 +929,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
       outcome: "success",
       wachalarm: { ziel_benutzer: ziel.user, standby: r.log },
     });
-    return { text: `Einstellungen von ${ziel.user} wurden gespeichert. Die Kartenbreite gilt nach dem Neuladen des Alarmmonitors, die Anzeigezeit ab dem nächsten Einsatz.` };
+    return { text: `${eigene ? "Ihre Einstellungen" : "Die Monitor-Einstellungen von " + ziel.user} wurden gespeichert. Die Kartenbreite gilt nach dem Neuladen des Alarmmonitors, die Anzeigezeit ab dem nächsten Einsatz.` };
   };
 
   // Benutzer editieren
@@ -1070,7 +1029,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
       const monitore = await sql.db_monitore_uebersicht(req.user.id);
       res.render("admin/monitore", {
         public: app_cfg.public,
-        title: "Monitor-Übersicht",
+        title: "Monitorübersicht",
         user: req.user,
         session_max_age: app_cfg.global.session_cookie_max_age,
         alle: req.monitore_recht === "admin",
@@ -1154,7 +1113,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
       if (!ziel || nr === null) return zurueck("error", "Diesen Alarmmonitor dürfen Sie nicht verwalten.");
       sql.db_monitor_entfernen(ziel.id, nr);
       config_event(req, `Alarmmonitor ${nr} von ${ziel.user} wurde von ${req.user.user} aus der Übersicht entfernt.`, "monitor-entfernt", "deletion", { ziel_benutzer: ziel.user, wache_nr: nr });
-      zurueck("success", `Alarmmonitor ${nr} von ${ziel.user} wurde aus der Übersicht entfernt. Verbindet er sich wieder, erscheint er erneut.`);
+      zurueck("success", `Alarmmonitor ${nr} von ${ziel.user} wurde aus der Liste entfernt. Verbindet er sich wieder, erscheint er erneut.`);
     } catch (error) {
       logger.log("error", error);
       zurueck("error", "Fehler beim Entfernen des Alarmmonitors.");

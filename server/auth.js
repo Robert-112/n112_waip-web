@@ -53,8 +53,11 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
   const csrf_redirects = {
     "/login": "/login",
     "/logout": "/",
-    "/einstellungen_zeit": "/einstellungen",
-    "/einstellungen_standby": "/einstellungen",
+    "/einstellungen": "/einstellungen",
+    "/monitore/einstellungen": "/monitore",
+    "/monitore/beschreibung": "/monitore",
+    "/monitore/neu_laden": "/monitore",
+    "/monitore/entfernen": "/monitore",
     "/adm_edit_wetter": "/adm_edit_wetter",
     "/adm_edit_users": "/adm_edit_users",
     "/adm_edit_wachen": "/adm_edit_wachen",
