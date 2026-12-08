@@ -1122,9 +1122,13 @@ audio {
   font-weight: 400;
   opacity: 0.9;
 }
-/* Auto-Symbol vor der Fahrzeit: zeigt, dass es um die Anfahrt geht */
-.leaflet-tooltip.route-label .route-label-fahrzeit .bi {
+/* Symbol vor der Fahrzeit (Auto mit Uhr, karte_routen.js): zeigt, dass es um die Anfahrt geht.
+   Karte und Dashboard-Tabelle; Farbe über currentColor (Tabelle: Farbe der Route) */
+.fahrzeit-symbol {
+  height: 1.15em;
+  width: auto;
   margin-right: 0.35em;
+  vertical-align: -0.2em;
 }
 /* Alarmmonitor: Wachennamen etwas größer als im Dashboard (Full-HD 17 px statt 14 px) */
 #waiptableau .leaflet-tooltip.route-label {

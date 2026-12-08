@@ -168,6 +168,19 @@ function route_fahrzeit_text(route) {
   return km + " km, ca. " + min + " min";
 }
 
+// Symbol vor Fahrstrecke/Fahrzeit: Auto von vorn mit Uhr dahinter (Uhr dort ausgespart, wo das Auto
+// steht). Farbe über currentColor, Größe per CSS (.fahrzeit-symbol)
+const FAHRZEIT_SYMBOL_SVG =
+  '<svg class="fahrzeit-symbol" viewBox="0 0 18 16" aria-hidden="true" focusable="false">' +
+  '<path d="M6.52 11.47A5 5 0 1 1 10.95 5.8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>' +
+  '<path d="M6 3.5v3H3.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '<path transform="translate(2 0)" fill="currentColor" fill-rule="evenodd" d="' +
+  "M8.9 7.2h4.2c.5 0 .9.3 1.1.8l.8 2.2h.1c.5 0 .9.4.9.9v2.3c0 .4-.3.7-.7.7H6.7c-.4 0-.7-.3-.7-.7v-2.3c0-.5.4-.9.9-.9H7" +
+  "l.8-2.2c.2-.5.6-.8 1.1-.8Zm.2 1-.6 1.8h5l-.6-1.8Z" +
+  "M7.9 11.1a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4Zm6.2 0a.7.7 0 1 0 0 1.4.7.7 0 0 0 0-1.4ZM9.7 11.4h2.6v.8H9.7Z" +
+  "M6.6 14.1h2v1.1c0 .3-.2.5-.5.5h-1c-.3 0-.5-.2-.5-.5Zm6.8 0h2v1.1c0 .3-.2.5-.5.5h-1c-.3 0-.5-.2-.5-.5Z" +
+  '"/></svg>';
+
 function html_text(s) {
   const d = document.createElement("div");
   d.textContent = s == null ? "" : String(s);
@@ -289,7 +302,7 @@ function routen_zeichnen(targetMap, routes, layerArr, optionen) {
     if (s.route.name_wache) {
       const fahrzeit = mitFahrzeit ? route_fahrzeit_text(s.route) : null;
       const inhalt = "<div>" + html_text(s.route.name_wache) + "</div>" +
-        (fahrzeit ? '<div class="route-label-fahrzeit"><i class="bi bi-car-front-fill" aria-hidden="true"></i>' + html_text(fahrzeit) + "</div>" : "");
+        (fahrzeit ? '<div class="route-label-fahrzeit">' + FAHRZEIT_SYMBOL_SVG + html_text(fahrzeit) + "</div>" : "");
       punkt.bindTooltip(inhalt, { permanent: true, direction: "top", offset: schild_versatz("top", k), className: "route-label" + (k > 1 ? " route-label-gross" : "") });
     }
     layerArr.push(punkt);

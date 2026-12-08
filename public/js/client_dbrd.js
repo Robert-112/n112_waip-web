@@ -210,10 +210,9 @@ function fahrzeit_tabelle_setzen() {
     if (!text || !th) return;
     var div = document.createElement("div");
     div.className = "wache-fahrzeit small fw-normal text-body-secondary mt-1";
-    // Auto-Symbol in der Farbe der Route (wie auf der Karte)
-    var auto = document.createElement("i");
-    auto.className = "bi bi-car-front-fill me-1";
-    auto.setAttribute("aria-hidden", "true");
+    // Symbol (Auto mit Uhr) in der Farbe der Route, gleiches Symbol wie auf der Karte
+    var auto = document.createElement("span");
+    auto.innerHTML = FAHRZEIT_SYMBOL_SVG;
     auto.style.color = route.color || "";
     div.appendChild(auto);
     div.appendChild(document.createTextNode(text + " "));
