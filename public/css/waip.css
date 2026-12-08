@@ -1116,6 +1116,16 @@ audio {
   white-space: nowrap;
 }
 .leaflet-tooltip.route-label::before { display: none; }
+/* zweite Zeile im Wachen-Schild: Fahrstrecke und geschätzte Fahrzeit (nur mit Berechtigung) */
+.leaflet-tooltip.route-label .route-label-fahrzeit {
+  font-size: 0.8em;
+  font-weight: 400;
+  opacity: 0.9;
+}
+/* Auto-Symbol vor der Fahrzeit: zeigt, dass es um die Anfahrt geht */
+.leaflet-tooltip.route-label .route-label-fahrzeit .bi {
+  margin-right: 0.35em;
+}
 /* Alarmmonitor: Wachennamen etwas größer als im Dashboard (Full-HD 17 px statt 14 px) */
 #waiptableau .leaflet-tooltip.route-label {
   font-size: clamp(14px, 1.6vh, 34px);

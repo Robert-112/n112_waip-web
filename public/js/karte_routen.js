@@ -152,9 +152,102 @@ function versatz_anwenden(targetMap, latlngs, versatzPx) {
   return out.map(function (p) { return targetMap.unproject(p, zoom); });
 }
 
+/* ######## Fahrstrecke und Fahrzeit ###### */
+
+// Erklärung zur Fahrzeit (Tooltip im Dashboard, gleicher Wortlaut wie im Handbuch)
+const ROUTE_FAHRZEIT_HINWEIS =
+  "Geschätzte Fahrstrecke und Fahrzeit von der Wache zum Einsatzort (Routenberechnung, Pkw-Profil). " +
+  "Ohne Ausrückzeit, Sondersignal und aktuellen Verkehr – keine Eintreffzeit.";
+
+// "6,7 km, ca. 11 min" oder null. Der Server schickt distanz (m) und dauer (s) nur an Nutzer mit
+// Berechtigung für den Einsatz, sonst fehlen beide Felder.
+function route_fahrzeit_text(route) {
+  if (!route || typeof route.distanz !== "number" || typeof route.dauer !== "number") return null;
+  const km = (route.distanz / 1000).toFixed(1).replace(".", ",");
+  const min = Math.max(1, Math.round(route.dauer / 60));
+  return km + " km, ca. " + min + " min";
+}
+
+function html_text(s) {
+  const d = document.createElement("div");
+  d.textContent = s == null ? "" : String(s);
+  return d.innerHTML;
+}
+
+/* ######## Wachen-Schilder anordnen ###### */
+
+// Richtung und Versatz eines Wachen-Schilds; bei Gleichstand gilt die Reihenfolge dieser Liste
+const SCHILD_RICHTUNGEN = ["top", "bottom", "right", "left"];
+function schild_versatz(richtung, k) {
+  if (richtung === "bottom") return [0, 10 * k];
+  if (richtung === "right") return [10 * k, 0];
+  if (richtung === "left") return [-10 * k, 0];
+  return [0, -10 * k];
+}
+
+// Legt jedes Wachen-Schild auf die Seite seines Punkts (oben, unten, rechts, links), auf der es am
+// wenigsten andere Schilder, Wachen-Punkte und den Zielmarker verdeckt und nicht über den Kartenrand
+// ragt. Gemessen wird in echten Pixeln, daher passt es in jeder Auflösung und Zoomstufe; es läuft bei
+// jedem Neuzeichnen (auch nach zoomend) erneut. Nur Richtung/Versatz ändern sich, kein neues Element.
+function wachen_schilder_anordnen(targetMap, punkte, k) {
+  if (punkte.length < 2 && !targetMap.getContainer().querySelector(".ziel-marker")) return;
+  const karte = targetMap.getContainer().getBoundingClientRect();
+  if (!karte.width || !karte.height) return; // Karte (noch) nicht sichtbar, z.B. Modal geschlossen
+
+  const flaeche = function (a, b) {
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    return w > 0 && h > 0 ? w * h : 0;
+  };
+  // Wachen-Punkte und Zielmarker als feste Hindernisse
+  const hindernisse = punkte.map(function (p) {
+    const c = targetMap.latLngToContainerPoint(p.getLatLng());
+    const r = (p.options.radius || 8) + (p.options.weight || 0);
+    return { punkt: p, box: { left: karte.left + c.x - r, right: karte.left + c.x + r, top: karte.top + c.y - r, bottom: karte.top + c.y + r } };
+  });
+  targetMap.getContainer().querySelectorAll(".ziel-marker").forEach(function (el) {
+    hindernisse.push({ punkt: null, box: el.getBoundingClientRect() });
+  });
+
+  const setzen = function (tt, richtung) {
+    tt.options.direction = richtung;
+    tt.options.offset = schild_versatz(richtung, k);
+    tt.update();
+  };
+  const box = function (p) {
+    const el = p.getTooltip() && p.getTooltip().getElement();
+    return el ? el.getBoundingClientRect() : null;
+  };
+
+  // zwei Durchläufe: im zweiten kennt jedes Schild die endgültige Lage der anderen
+  for (let lauf = 0; lauf < 2; lauf++) {
+    punkte.forEach(function (p) {
+      const tt = p.getTooltip();
+      if (!tt || !tt.getElement()) return;
+      let beste = null;
+      SCHILD_RICHTUNGEN.forEach(function (richtung, i) {
+        setzen(tt, richtung);
+        const b = box(p);
+        if (!b) return;
+        let kosten = i; // Vorrang oben > unten > rechts > links
+        punkte.forEach(function (q) {
+          if (q !== p) { const bq = box(q); if (bq) kosten += flaeche(b, bq); }
+        });
+        hindernisse.forEach(function (h) { if (h.punkt !== p) kosten += flaeche(b, h.box); });
+        // Teile außerhalb der Karte sind abgeschnitten
+        kosten += b.width * b.height - flaeche(b, karte);
+        if (!beste || kosten < beste.kosten) beste = { kosten: kosten, richtung: richtung };
+      });
+      if (beste) setzen(tt, beste.richtung);
+    });
+  }
+}
+
 // Zeichnet alle Routen und Wachen-Punkte auf targetMap. Vorhandene Layer in layerArr werden vorher
 // entfernt, neue dort abgelegt. Rückgabe: die Wachen-Punkte (mit Namensschild), z.B. zum Einpassen.
-function routen_zeichnen(targetMap, routes, layerArr) {
+// optionen.fahrzeit: Fahrstrecke/Fahrzeit als zweite Zeile ins Schild (nur wenn der Server sie liefert).
+function routen_zeichnen(targetMap, routes, layerArr, optionen) {
+  const mitFahrzeit = !!(optionen && optionen.fahrzeit);
   layerArr.forEach(function (l) { targetMap.removeLayer(l); });
   layerArr.length = 0;
   const wachen = [];
@@ -193,9 +286,15 @@ function routen_zeichnen(targetMap, routes, layerArr) {
     const punkt = L.circleMarker(s.pos, {
       radius: 8 * k, color: "#ffffff", weight: 2 * k, fillColor: s.route.color, fillOpacity: 1.0,
     }).addTo(targetMap);
-    if (s.route.name_wache) punkt.bindTooltip(s.route.name_wache, { permanent: true, direction: "top", offset: [0, -10 * k], className: "route-label" + (k > 1 ? " route-label-gross" : "") });
+    if (s.route.name_wache) {
+      const fahrzeit = mitFahrzeit ? route_fahrzeit_text(s.route) : null;
+      const inhalt = "<div>" + html_text(s.route.name_wache) + "</div>" +
+        (fahrzeit ? '<div class="route-label-fahrzeit"><i class="bi bi-car-front-fill" aria-hidden="true"></i>' + html_text(fahrzeit) + "</div>" : "");
+      punkt.bindTooltip(inhalt, { permanent: true, direction: "top", offset: schild_versatz("top", k), className: "route-label" + (k > 1 ? " route-label-gross" : "") });
+    }
     layerArr.push(punkt);
     wachen.push(punkt);
   });
+  wachen_schilder_anordnen(targetMap, wachen.filter(function (w) { return w.getTooltip(); }), k);
   return wachen;
 }

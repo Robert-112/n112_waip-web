@@ -434,7 +434,13 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
         .filter((r) => !filterByWache || String(r.nr_wache).startsWith(wachen_nr))
         .map((r) => {
           const geometry_str = permissions ? r.em_wgs84_route_full : r.em_wgs84_route_half;
-          const base = { nr_wache: r.nr_wache, name_wache: r.name_wache, color: osrm.wachen_color(r.nr_wache) };
+          const base = { station_id: r.station_id, nr_wache: r.nr_wache, name_wache: r.name_wache, color: osrm.wachen_color(r.nr_wache) };
+          // Strecke/Fahrzeit nur mit Berechtigung: aus ihnen ließe sich sonst die Entfernung zum
+          // echten Einsatzort ablesen (eingeschränkte Nutzer sehen nur die gekürzte Route)
+          if (permissions && r.em_route_distanz != null && r.em_route_dauer != null) {
+            base.distanz = r.em_route_distanz;
+            base.dauer = r.em_route_dauer;
+          }
           // Keine Route vorhanden (z.B. Wache liegt im Einsatzbereich) -> nur Label an der
           // Wachen-Position anzeigen, damit die Wache trotzdem sichtbar bleibt
           if (!geometry_str) return { ...base, coords: [r.wgs84_x, r.wgs84_y] };
@@ -488,12 +494,14 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
       try {
         // Genaue Route von Wache zum Einsatzort (nur bei vorhandenen Einsatzkoordinaten,
         // sonst würde von 0,0 aus geroutet)
-        const route_full = einsatz_hat_koordinaten
+        // Strecke und Fahrzeit nur von der genauen Route (zum echten Einsatzort)
+        const ergebnis_full = einsatz_hat_koordinaten
           ? await osrm.get_route(
               station.wgs84_x, station.wgs84_y,
               einsatzdaten.wgs84_x, einsatzdaten.wgs84_y
             )
           : null;
+        const route_full = ergebnis_full ? ergebnis_full.geometry : null;
 
         let route_half;
         if (hat_geometry) {
@@ -505,10 +513,10 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
           } else {
             // Route zum Schwerpunkt des Bereichs, am Rand abgeschnitten
             const centroid = osrm.get_centroid(einsatzdaten.geometry);
-            const route_to_centroid = await osrm.get_route(
+            const route_to_centroid = (await osrm.get_route(
               station.wgs84_x, station.wgs84_y,
               centroid.lat, centroid.lng
-            );
+            )).geometry;
             route_half = osrm.clip_route_at_boundary(route_to_centroid, einsatzdaten.geometry);
           }
         } else {
@@ -517,7 +525,8 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
           route_half = null;
         }
 
-        sql.db_route_speichern(waip_id, station.station_id, route_full, route_half);
+        sql.db_route_speichern(waip_id, station.station_id, route_full, route_half,
+          ergebnis_full ? ergebnis_full.distanz : null, ergebnis_full ? ergebnis_full.dauer : null);
         logger.log("log", `OSRM Route für Wache ${station.nr_wache} (Einsatz ${waip_id}) gespeichert.`);
       } catch (err) {
         logger.log("warn", `OSRM Route für Wache ${station.nr_wache} fehlgeschlagen: ${err.message}`);

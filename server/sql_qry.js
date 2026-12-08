@@ -769,15 +769,18 @@ module.exports = (db, app_cfg) => {
   };
 
   // Route für alle Einsatzmittel einer Wache in einem Einsatz speichern
-  const db_route_speichern = (waip_id, station_id, route_full, route_half) => {
+  // distanz in Metern, dauer in Sekunden (beide von der genauen Route, sonst null)
+  const db_route_speichern = (waip_id, station_id, route_full, route_half, distanz = null, dauer = null) => {
     const stmt = db.prepare(`
       UPDATE waip_einsatzmittel
-      SET em_wgs84_route_full = ?, em_wgs84_route_half = ?
+      SET em_wgs84_route_full = ?, em_wgs84_route_half = ?, em_route_distanz = ?, em_route_dauer = ?
       WHERE em_waip_einsaetze_id = ? AND em_station_id = ?
     `);
     stmt.run(
       route_full ? JSON.stringify(route_full) : null,
       route_half ? JSON.stringify(route_half) : null,
+      Number.isFinite(distanz) ? distanz : null,
+      Number.isFinite(dauer) ? dauer : null,
       String(waip_id),
       String(station_id)
     );
@@ -789,12 +792,15 @@ module.exports = (db, app_cfg) => {
   const db_routen_get = (waip_id) => {
     const stmt = db.prepare(`
       SELECT DISTINCT
+        w.id AS station_id,
         w.nr_wache,
         w.name_wache,
         w.wgs84_x,
         w.wgs84_y,
         em.em_wgs84_route_full,
-        em.em_wgs84_route_half
+        em.em_wgs84_route_half,
+        em.em_route_distanz,
+        em.em_route_dauer
       FROM waip_einsatzmittel em
       JOIN waip_wachen w ON w.id = em.em_station_id
       WHERE em.em_waip_einsaetze_id = ?

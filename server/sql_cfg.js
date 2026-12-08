@@ -68,6 +68,8 @@ module.exports = (bcrypt, app_cfg) => {
         em_wgs84_y REAL,                             -- vorher: wgs84_y TEXT,
         em_wgs84_route_full TEXT,                    -- neu (Darstellung Einsatzroute, Version 2.0.4)
         em_wgs84_route_half TEXT,                    -- neu (Darstellung Einsatzroute, Version 2.0.4)
+        em_route_distanz REAL,                       -- neu: Fahrstrecke Wache → Einsatzort in Metern (OSRM, Version 2.2.4)
+        em_route_dauer REAL,                         -- neu: geschätzte Fahrzeit in Sekunden (OSRM-Pkw-Profil, Version 2.2.4)
         em_issi TEXT,                                -- neu
         em_opta TEXT,                                -- neu
         em_radiochannel TEXT,                        -- neu
@@ -277,6 +279,22 @@ module.exports = (bcrypt, app_cfg) => {
     try {
       db.exec("ALTER TABLE waip_einsatzmittel ADD COLUMN em_wgs84_route_half TEXT");
       console.log("START - Migration: Spalte 'em_wgs84_route_half' zur Tabelle waip_einsatzmittel hinzugefuegt.");
+    } catch (e) {
+      // Spalte existiert bereits, kein Handlungsbedarf
+    }
+
+    // Migration (Version 2.2.4): Fahrstrecke und geschätzte Fahrzeit je Route. Bestehende Einsätze
+    // bleiben NULL (dort wird einfach nichts angezeigt), neue Einsätze erhalten die Werte von OSRM.
+    try {
+      db.exec("ALTER TABLE waip_einsatzmittel ADD COLUMN em_route_distanz REAL");
+      console.log("START - Migration: Spalte 'em_route_distanz' zur Tabelle waip_einsatzmittel hinzugefuegt.");
+    } catch (e) {
+      // Spalte existiert bereits, kein Handlungsbedarf
+    }
+
+    try {
+      db.exec("ALTER TABLE waip_einsatzmittel ADD COLUMN em_route_dauer REAL");
+      console.log("START - Migration: Spalte 'em_route_dauer' zur Tabelle waip_einsatzmittel hinzugefuegt.");
     } catch (e) {
       // Spalte existiert bereits, kein Handlungsbedarf
     }
