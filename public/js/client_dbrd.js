@@ -684,7 +684,7 @@ socket.on("io.Einsatz", function (data) {
   if (data.besonderheiten) {
     $("#einsatzort_list").append('<div class="list-group-item ist-group-item-action flex-column align-items-start" id="listitem_besonderheiten">');
     $("#listitem_besonderheiten").append('<li class="d-flex w-100 justify-content-between" id="dflex_besonderheiten">');
-    $("#dflex_besonderheiten").append('<p class="mb-1 text-warning" id="data_besonderheiten">' + data.besonderheiten + "</p>");
+    $("#dflex_besonderheiten").append('<p class="mb-1 text-warning" id="data_besonderheiten">' + data.besonderheiten.replace(/[\u00a0\u2007\u202f]/g, " ").replace(/[\u2060\ufeff]/g, "") + "</p>");
     $("#dflex_besonderheiten").append('<small class="ps-1 text-muted text-end">Besonderheiten</small>');
   }
   // Alte Einsatzmittel loeschen
