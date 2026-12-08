@@ -155,6 +155,17 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
     const remote_ip = getRemoteIp(socket);
     const connected_at = Date.now();
 
+    // Alarmmonitor eines angemeldeten Benutzers für die Übersicht „Alarmmonitore“ als gesehen vermerken
+    // (Gäste nicht). Fehler hier dürfen den Monitor nie stören.
+    const monitor_gesehen = () => {
+      try {
+        const user_id = socket.data.user && socket.data.user.id;
+        if (user_id && socket.data.wachen_nr !== undefined) sql.db_monitor_gesehen(user_id, socket.data.wachen_nr, remote_ip);
+      } catch (error) {
+        logger.log("error", `Fehler beim Vermerken des Alarmmonitors ${socket.id}: ${error && error.message}`);
+      }
+    };
+
     // Session-Reload: haelt die Session im Store am Leben damit sie nicht ablaeuft.
     // Aktualisiert zusaetzlich socket.data.user, damit Berechtigungsaenderungen
     // (z.B. durch Admin) ohne Seiten-Reload wirksam werden.
@@ -187,6 +198,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
                 const refreshed_user = await sql.auth_deserializeUser(passport_id);
                 if (refreshed_user) {
                   socket.data.user = refreshed_user;
+                  monitor_gesehen();
                   logger.log("debug", `Session und User fuer ${remote_ip} (${socket.id}) erneuert: ${refreshed_user.user}.`);
                 } else {
                   // User nicht mehr in DB -> als Gast behandeln
@@ -235,6 +247,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
         reason: reason,
         duration_ms: Date.now() - connected_at,
       });
+      monitor_gesehen();
       sql.db_client_delete(socket).catch((error) => logger.log("error", `Fehler beim Entfernen des Clients ${socket.id}: ${error}`));
       clearInterval(session_timer);
       widgets.monitor_trennen(socket);
@@ -273,6 +286,7 @@ module.exports = (io, sql, app_cfg, logger, waip, widgets) => {
         // Raum der Wache beitreten
         socket.data.wachen_nr = String(wachen_nr);
         socket.join(wachen_nr);
+        monitor_gesehen();
         logger.event(`Alarmmonitor Nr. ${wachen_nr} wurde von ${remote_ip} (${socket.id}) aufgerufen. [${socket_client(socket).text}]`, {
           ...socket_fields(socket, remote_ip, { rechte: socket.data.user.permissions }),
           db: "waip",

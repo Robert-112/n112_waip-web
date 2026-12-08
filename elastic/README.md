@@ -21,7 +21,8 @@ selbst ist davon nicht betroffen.
 | `csrf-abgelehnt` | Formular mit ungültigem CSRF-Token | warn |
 | `zugriff-verweigert` | HTTP 401/403 (z.B. Admin-Seite ohne Rechte, API ohne gültiges Token) | warn |
 | `http-fehler` / `http-serverfehler` | sonstige HTTP-4xx (z.B. 404 durch Scanner) bzw. 5xx | info / error |
-| `user-angelegt` / `user-geaendert` / `user-geloescht` | Benutzerverwaltung, `user.name` = ausführender Admin | info |
+| `user-angelegt` / `user-geaendert` / `user-geloescht` | Benutzerverwaltung, `user.name` = ausführender Admin; bei Wachen-Admins `wachalarm.anzahl_zustaendig` = Anzahl der zugewiesenen Benutzer | info |
+| `monitor-beschreibung` / `monitor-neu-laden` / `monitor-entfernt` | Seite „Alarmmonitore“ (Administrator oder Wachen-Admin in `user.name`): Beschreibung geändert, Monitore neu geladen (`wachalarm.anzahl_monitore`), getrennten Monitor aus der Übersicht entfernt | info |
 | `wache-*` / `ersetzung-*` | Änderungen an Wachen und Ersetzungen | info |
 | `netzkopplung-pruefung` | Ergebnis jeder Netzkopplungsprüfung eines Alarmmonitors; bei Verdacht `event.kind: alert` | info / warn |
 | `monitor-verbunden` / `monitor-getrennt` | Alarmmonitor verbunden (Wache, IP, User-Agent, Benutzer) bzw. getrennt (Grund, Verbindungsdauer); `wachalarm.client_art` ordnet den Client grob ein (`browser`, `python`, `socketio2` = socket.io 2.x z.B. Kiosk-Standby bis 1.4, `nur-websocket` = z.B. Kiosk-Standby 1.5, `node`, `sonstiges`, `unbekannt`), dazu `wachalarm.socket_eio` und `wachalarm.socket_transport` der ersten Anfrage | info / warn |

@@ -53,8 +53,11 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
   const csrf_redirects = {
     "/login": "/login",
     "/logout": "/",
-    "/einstellungen_zeit": "/einstellungen",
-    "/einstellungen_standby": "/einstellungen",
+    "/einstellungen": "/einstellungen",
+    "/monitore/einstellungen": "/monitore",
+    "/monitore/beschreibung": "/monitore",
+    "/monitore/neu_laden": "/monitore",
+    "/monitore/entfernen": "/monitore",
     "/adm_edit_wetter": "/adm_edit_wetter",
     "/adm_edit_users": "/adm_edit_users",
     "/adm_edit_wachen": "/adm_edit_wachen",
@@ -341,6 +344,28 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
     next(err);
   };
 
+  // Seite „Alarmmonitore“: Administratoren (alle Monitore) und Benutzer mit der Zusatzrolle "wachenadmin"
+  // (nur die ihnen zugewiesenen Benutzer). Das Recht steht danach in req.monitore_recht.
+  const ensureMonitore = (req, res, next) => {
+    if (!req.isAuthenticated()) {
+      const err = new Error("Sie sind nicht angemeldet!");
+      err.status = 401;
+      return next(err);
+    }
+    try {
+      const recht = sql.auth_monitore_recht(req.user.id);
+      if (recht) {
+        req.monitore_recht = recht;
+        return next();
+      }
+    } catch (error) {
+      return next(error);
+    }
+    const err = new Error("Sie verfügen nicht über die notwendigen Berechtigungen!");
+    err.status = 401;
+    next(err);
+  };
+
   const ensureApi = (user_id) => {
     return new Promise(async (resolve, reject) => {
       try {
@@ -380,7 +405,7 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
 
   // Zusatzrollen neben den Wachen-Rechten (Formular: Checkbox name="rollen"); Administratoren und API-Benutzer
   // brauchen keine, Administratoren dürfen ohnehin alles
-  const ROLLEN = ["datenpflege"];
+  const ROLLEN = ["datenpflege", "wachenadmin"];
   const normalize_rollen = (wert, permissions) => {
     if (permissions === "admin" || permissions === "api") return "";
     const liste = []
@@ -437,6 +462,13 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
 
   const anmeldung_text = (anmeldung) => (anmeldung ? `Keycloak ${anmeldung.provider}` : "Wachalarm");
 
+  // Zuständigkeiten eines Wachen-Admins aus dem Formular (Checkboxen name="zustaendig") speichern;
+  // ohne Rolle "wachenadmin" werden sie entfernt. Rückgabe: Anzahl der zugewiesenen Benutzer
+  const zustaendig_speichern = (user_id, rollen, req) => {
+    const ist_wachenadmin = String(rollen || "").split(",").includes("wachenadmin");
+    return sql.db_zustaendig_setzen(user_id, ist_wachenadmin ? req.body.zustaendig : []);
+  };
+
   // Änderungen an Benutzern protokollieren (ausführender Admin steht in user.name)
   const iam_event = (req, message, action, type, wachalarm) => {
     logger.event(message, {
@@ -468,10 +500,12 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
         anmeldung: f.anmeldung,
       });
       if (result) {
-        iam_event(req, `Benutzer ${req.body.username} wurde von ${req.user.user} angelegt (Anmeldung: ${anmeldung_text(f.anmeldung)}, Rechte: ${f.permissions_lokal || "nur Keycloak"}${f.rollen ? ", Rollen: " + f.rollen : ""}).`, "user-angelegt", "creation", {
+        const zustaendig = zustaendig_speichern(Number(result), f.rollen, req);
+        iam_event(req, `Benutzer ${req.body.username} wurde von ${req.user.user} angelegt (Anmeldung: ${anmeldung_text(f.anmeldung)}, Rechte: ${f.permissions_lokal || "nur Keycloak"}${f.rollen ? ", Rollen: " + f.rollen : ""}${zustaendig ? ", zuständig für " + zustaendig + " Benutzer" : ""}).`, "user-angelegt", "creation", {
           ziel_benutzer: req.body.username,
           rechte: f.permissions_lokal,
           rollen: f.rollen || undefined,
+          anzahl_zustaendig: zustaendig || undefined,
           anmeldung: anmeldung_text(f.anmeldung),
         });
         return res.redirect(
@@ -577,10 +611,12 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
         anmeldung: f.anmeldung,
       });
       if (result) {
-        iam_event(req, `Benutzer-ID ${id} wurde von ${req.user.user} geändert (Anmeldung: ${anmeldung_text(f.anmeldung)}, lokale Rechte: ${f.permissions_lokal || "keine"}${f.rollen ? ", Rollen: " + f.rollen : ""}${hash ? ", Passwort geändert" : ""}).`, "user-geaendert", "change", {
+        const zustaendig = zustaendig_speichern(id, f.rollen, req);
+        iam_event(req, `Benutzer-ID ${id} wurde von ${req.user.user} geändert (Anmeldung: ${anmeldung_text(f.anmeldung)}, lokale Rechte: ${f.permissions_lokal || "keine"}${f.rollen ? ", Rollen: " + f.rollen : ""}${zustaendig ? ", zuständig für " + zustaendig + " Benutzer" : ""}${hash ? ", Passwort geändert" : ""}).`, "user-geaendert", "change", {
           ziel_benutzer_id: String(id),
           rechte: f.permissions_lokal,
           rollen: f.rollen || undefined,
+          anzahl_zustaendig: zustaendig || undefined,
           passwort_geaendert: hash !== null,
           anmeldung: anmeldung_text(f.anmeldung),
         });
@@ -607,6 +643,7 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
     ensureAuthenticated: ensureAuthenticated,
     ensureAdmin: ensureAdmin,
     ensureDatenpflege: ensureDatenpflege,
+    ensureMonitore: ensureMonitore,
     ensureApi: ensureApi,
     createUser: createUser,
     deleteUser: deleteUser,

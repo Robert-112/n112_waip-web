@@ -52,6 +52,8 @@ PUT _component_template/wachalarm@custom
             "anzahl_wachen":         { "type": "integer" },
             "anzahl_einsatzmittel":  { "type": "integer" },
             "anzahl_rueckmeldungen": { "type": "integer" },
+            "anzahl_monitore":       { "type": "integer" },
+            "anzahl_zustaendig":     { "type": "integer" },
             "tts_provider":          { "type": "keyword" },
             "port":                  { "type": "integer" },
             "node_version":          { "type": "keyword" },

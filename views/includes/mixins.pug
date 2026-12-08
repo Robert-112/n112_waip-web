@@ -57,3 +57,5 @@ mixin kalender_hinweis(aktiv, erlaubt)
 //- Verbindungsstatus einer gespeicherten Kalender-Adresse, wird per /js/kalender_status.js nachgeladen
 mixin kalender_status(feld)
   .form-text.d-none(data-kalender-status=feld, aria-live='polite')
+
+include monitor_einstellungen

@@ -7,7 +7,7 @@ mixin navlink(href, text, icon, aktiv)
 
 - const seite = title || ''
 - const istInfo = ['Impressum', 'Datenschutzerklärung', 'Über'].includes(seite)
-- const istAdmin = ['Benutzer und Rechte verwalten', 'Wachen verwalten', 'Wetter-Standorte verwalten', 'Ersetzungen verwalten', 'Ticker-Quellen verwalten', 'Verbundene PCs/Benutzer', 'Akutelle Einsätze', 'Log-Datei'].includes(seite)
+- const istAdmin = ['Benutzer und Rechte verwalten', 'Wachen verwalten', 'Wetter-Standorte verwalten', 'Ersetzungen verwalten', 'Ticker-Quellen verwalten', 'Verbundene PCs/Benutzer', 'Akutelle Einsätze', 'Log-Datei', 'Monitorübersicht'].includes(seite)
 
 header
   // Fixed navbar
@@ -35,6 +35,9 @@ header
             //- Administratoren sehen alles, die Zusatzrolle "datenpflege" nur die Stammdaten
             - const istAdminNutzer = user.permissions == 'admin'
             - const darfDatenpflege = istAdminNutzer || String(user.rollen || '').split(',').includes('datenpflege')
+            //- Wachen-Admins (ohne Administrator) erreichen ihre Alarmmonitore direkt über die Navigationsleiste
+            if !istAdminNutzer && String(user.rollen || '').split(',').includes('wachenadmin')
+              +navlink('/monitore', 'Monitorübersicht', 'bi-display', seite == 'Monitorübersicht')
             if darfDatenpflege
               li.nav-item.dropdown
                 a#navbarAdminDropdown.nav-link.dropdown-toggle.text-nowrap.rounded.px-2.px-lg-3(href='#', role='button', data-bs-toggle='dropdown', aria-expanded='false', class=istAdmin ? 'active bg-white bg-opacity-10' : null)
@@ -59,6 +62,9 @@ header
                     | Ersetzungen und Aussprache
                   if istAdminNutzer
                     .dropdown-divider
+                    a.dropdown-item(href='/monitore')
+                      i.bi.bi-display.me-2(aria-hidden='true')
+                      | Monitorübersicht
                     a.dropdown-item(href='/adm_show_clients')
                       i.bi.bi-globe.me-2(aria-hidden='true')
                       | Verbundene PCs und Benutzer anzeigen

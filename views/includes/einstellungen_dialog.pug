@@ -1,0 +1,47 @@
+//- Dialog „Monitor-Einstellungen“ für die Einstellungen eines anderen Benutzers (Felder: monitor_einstellungen.pug)
+//- (Benutzerverwaltung und Seite „Alarmmonitore“). Vor dem Einbinden setzen:
+//-   einstellungen_action (Ziel des Formulars), einstellungen_status_url (Kalender-Status als JSON)
+//- Erwartet außerdem: einstellungen ({ user_id: {...} }), anzeigezeit_max, anzeigezeit_standard,
+//-   widgets_wetter_aktiv, widgets_kalender_aktiv, widgets_kalender_erlaubt, csrf_token
+//- Öffnen mit EinstellungenUser(knopf), knopf mit data-id und data-user.
+#einstellungenModal.modal.fade(tabindex='-1', aria-labelledby='einstellungenTitel', aria-hidden='true')
+  .modal-dialog.modal-dialog-centered.modal-lg.modal-dialog-scrollable
+    .modal-content
+      .modal-header
+        h5#einstellungenTitel.modal-title Monitor-Einstellungen
+        button.btn-close(type='button', data-bs-dismiss='modal', aria-label='Schließen')
+      .modal-body
+        form#einstellungenForm(action=einstellungen_action, method='POST')
+          input(type='hidden', name='_csrf', value=csrf_token)
+          input#einst_user_id(type='hidden', name='user_id', value='')
+          p.small.text-body-secondary.mb-3 Die Einstellungen gelten für alle Alarmmonitore, an denen dieser Benutzer angemeldet ist.
+          +monitor_einstellungen(null)
+      .modal-footer
+        button.btn.btn-primary(type='submit', form='einstellungenForm') Speichern
+        button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
+
+script(src='/js/kalender_status.js')
+script#einstellungen_daten(type='application/json')!= JSON.stringify(einstellungen || {}).replace(/</g, '\\u003c')
+script.
+  const einstellungen_alle = JSON.parse(document.getElementById("einstellungen_daten").textContent);
+  let EinstellungenUser = function(knopf) {
+    const id = knopf.getAttribute("data-id");
+    const e = einstellungen_alle[id] || { standby: {} };
+    const form = document.getElementById("einstellungenForm");
+    form.reset();
+    document.getElementById("einstellungenTitel").textContent = "Monitor-Einstellungen von " + knopf.getAttribute("data-user");
+    document.getElementById("einst_user_id").value = id;
+    document.getElementById("einst_reset").value = e.resetcounter ? String(e.resetcounter) : "";
+    document.getElementById("einst_karte").value = e.karte_breite == null ? "" : String(e.karte_breite);
+    document.getElementById("einst_wetter").checked = Boolean(e.standby.wetter);
+    document.getElementById("einst_kalender").checked = Boolean(e.standby.kalender);
+    document.getElementById("einst_ical").value = e.standby.ical_url || "";
+    document.getElementById("einst_ticker").value = e.standby.ticker_url || "";
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("einstellungenModal")).show();
+    if (#{widgets_kalender_aktiv ? 'true' : 'false'} && (e.standby.ical_url || e.standby.ticker_url)) {
+      kalender_status_laden(form, "#{einstellungen_status_url}", { _csrf: form.elements._csrf.value, user_id: Number(id) });
+    } else {
+      form.querySelectorAll("[data-kalender-status]").forEach((z) => z.classList.add("d-none"));
+    }
+  }
+

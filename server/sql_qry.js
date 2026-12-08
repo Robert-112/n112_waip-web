@@ -1337,6 +1337,7 @@ module.exports = (db, app_cfg) => {
         const client_user = socket.data && socket.data.user ? socket.data.user : null;
         const user_name = client_user && client_user.user ? client_user.user : "Gast";
         const user_permissions = client_user && client_user.permissions ? client_user.permissions : "keine";
+        const client_user_id = client_user && client_user.id ? client_user.id : null;
 
         // User-Agent
         let user_agent = socket.request.headers["user-agent"];
@@ -1399,7 +1400,8 @@ module.exports = (db, app_cfg) => {
             user_name = ?,
             user_permissions = ?,
             user_agent = ?,
-            reset_timestamp = ?
+            reset_timestamp = ?,
+            user_id = ?
           WHERE socket_id = ?;
         `);
         let info = stmt_update.run(
@@ -1411,6 +1413,7 @@ module.exports = (db, app_cfg) => {
           user_permissions,
           user_agent,
           reset_timestamp,
+          client_user_id,
           socket_id
         );
 
@@ -1426,8 +1429,9 @@ module.exports = (db, app_cfg) => {
               user_name,
               user_permissions,
               user_agent,
-              reset_timestamp
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+              reset_timestamp,
+              user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
           `);
           info = stmt_insert.run(
             socket_id,
@@ -1438,7 +1442,8 @@ module.exports = (db, app_cfg) => {
             user_name,
             user_permissions,
             user_agent,
-            reset_timestamp
+            reset_timestamp,
+            client_user_id
           );
 
           // Ergebnis der Netzkopplungspruefung nachtragen, falls es schon vor dem Anlegen eintraf
@@ -2324,6 +2329,163 @@ module.exports = (db, app_cfg) => {
     }
   };
 
+  /* ##### Wachen-Admin und Alarmmonitor-Übersicht (Version 2.2.4) ##### */
+
+  // Benutzer, die ein Wachen-Admin verwalten darf: keine Administratoren/API-Benutzer und keine Benutzer mit
+  // Zusatzrollen (andere Wachen-Admins, Datenpfleger). Gilt bei jeder Abfrage, nicht nur beim Zuweisen, damit
+  // eine später vergebene Rolle die Zuständigkeit sofort aufhebt.
+  const VERWALTBAR_SQL = `u.permissions NOT IN ('admin', 'api') AND COALESCE(u.rollen, '') = ''`;
+
+  // Darf der Benutzer die Seite „Alarmmonitore“ öffnen? "admin" (alle Monitore), "wachenadmin" (zugewiesene) oder false
+  const auth_monitore_recht = (id) => {
+    try {
+      const row = db.prepare(`SELECT permissions, COALESCE(rollen, '') AS rollen FROM waip_user WHERE id = ?;`).get(id);
+      if (!row) return false;
+      if (row.permissions === "admin") return "admin";
+      return row.rollen.split(",").includes("wachenadmin") ? "wachenadmin" : false;
+    } catch (error) {
+      throw new Error("Fehler bei auth_monitore_recht. " + id + error);
+    }
+  };
+
+  // IDs der Benutzer, die ein Wachen-Admin verwalten darf (Administrator: alle verwaltbaren Benutzer)
+  const db_monitore_verwaltbar_ids = (verwalter_id) => {
+    const recht = auth_monitore_recht(verwalter_id);
+    if (!recht) return [];
+    const rows =
+      recht === "admin"
+        ? db.prepare(`SELECT u.id FROM waip_user u WHERE ${VERWALTBAR_SQL};`).all()
+        : db
+            .prepare(`
+              SELECT u.id FROM waip_user_zustaendig z
+              JOIN waip_user u ON u.id = z.user_id
+              WHERE z.verwalter_id = ? AND u.id <> z.verwalter_id AND ${VERWALTBAR_SQL};
+            `)
+            .all(verwalter_id);
+    return rows.map((r) => r.id);
+  };
+
+  // Darf verwalter_id den Benutzer user_id verwalten? (frisch aus der DB, bei jeder Aktion zu prüfen)
+  const db_monitore_darf_verwalten = (verwalter_id, user_id) => {
+    const id = Number(user_id);
+    if (!Number.isInteger(id) || id <= 0) return false;
+    return db_monitore_verwaltbar_ids(verwalter_id).includes(id);
+  };
+
+  // Zuständigkeiten aller Wachen-Admins: { verwalter_id: [user_id, ...] } (Benutzerverwaltung)
+  const db_zustaendig_alle = () => {
+    const ergebnis = {};
+    for (const r of db.prepare(`SELECT verwalter_id, user_id FROM waip_user_zustaendig ORDER BY verwalter_id, user_id;`).all()) {
+      (ergebnis[r.verwalter_id] = ergebnis[r.verwalter_id] || []).push(r.user_id);
+    }
+    return ergebnis;
+  };
+
+  // Zuständigkeiten eines Wachen-Admins ersetzen; nur verwaltbare Benutzer (nicht er selbst) werden übernommen.
+  // Rückgabe: Anzahl gespeicherter Zuständigkeiten
+  const db_zustaendig_setzen = (verwalter_id, user_ids) => {
+    const erlaubt = new Set(db.prepare(`SELECT u.id FROM waip_user u WHERE ${VERWALTBAR_SQL};`).all().map((r) => r.id));
+    const ids = [...new Set([].concat(user_ids || []).map(Number))].filter((id) => Number.isInteger(id) && id !== Number(verwalter_id) && erlaubt.has(id));
+    const setzen = db.transaction(() => {
+      db.prepare(`DELETE FROM waip_user_zustaendig WHERE verwalter_id = ?;`).run(verwalter_id);
+      const einfuegen = db.prepare(`INSERT INTO waip_user_zustaendig (verwalter_id, user_id) VALUES (?, ?);`);
+      for (const id of ids) einfuegen.run(verwalter_id, id);
+    });
+    setzen();
+    return ids.length;
+  };
+
+  // Alarmmonitor eines angemeldeten Benutzers als gesehen vermerken (Aufruf, Session-Erneuerung, Trennen)
+  const db_monitor_gesehen = (user_id, wache_nr, ip) => {
+    if (!user_id || wache_nr === undefined || wache_nr === null) return;
+    db.prepare(`
+      INSERT INTO waip_monitore (user_id, wache_nr, letzte_ip) VALUES (?, ?, ?)
+      ON CONFLICT (user_id, wache_nr) DO UPDATE SET
+        letzte_ip = COALESCE(excluded.letzte_ip, letzte_ip),
+        zuletzt_gesehen = DATETIME(CURRENT_TIMESTAMP, 'LOCALTIME');
+    `).run(user_id, String(wache_nr).slice(0, 32), ip ? String(ip).slice(0, 64) : null);
+  };
+
+  // gemerkten Alarmmonitor entfernen (z.B. Probeaufruf); er erscheint wieder, sobald er sich erneut verbindet
+  const db_monitor_entfernen = (user_id, wache_nr) => {
+    return db.prepare(`DELETE FROM waip_monitore WHERE user_id = ? AND wache_nr = ?;`).run(user_id, String(wache_nr)).changes;
+  };
+
+  // Alarmmonitore, die sich 90 Tage nicht gemeldet haben, vergessen
+  const MONITORE_VERGESSEN_TAGE = 90;
+  const db_monitore_aufraeumen = () => {
+    return db
+      .prepare(`DELETE FROM waip_monitore WHERE zuletzt_gesehen < DATETIME('now', 'localtime', ?);`)
+      .run(`-${MONITORE_VERGESSEN_TAGE} days`).changes;
+  };
+
+  // Übersicht der Alarmmonitore für die Seite „Alarmmonitore“: je verwaltbarem Benutzer die gemerkten und die
+  // gerade verbundenen Monitore (/waip), gruppiert nach aufgerufener Nummer. Keine Socket-IDs, Einsatz-IDs
+  // oder Netzkopplung (Wachen-Admins sehen nur, ob und wo ein Monitor läuft).
+  const db_monitore_uebersicht = async (verwalter_id) => {
+    const ids = db_monitore_verwaltbar_ids(verwalter_id);
+    if (ids.length === 0) return [];
+    const platzhalter = ids.map(() => "?").join(",");
+    const benutzer = db
+      .prepare(`SELECT id, user, COALESCE(description, '') AS description, permissions FROM waip_user WHERE id IN (${platzhalter}) ORDER BY user COLLATE NOCASE;`)
+      .all(...ids);
+    const gemerkt = db.prepare(`SELECT user_id, wache_nr, letzte_ip, erstmals, zuletzt_gesehen FROM waip_monitore WHERE user_id IN (${platzhalter});`).all(...ids);
+    const verbunden = db
+      .prepare(`
+        SELECT user_id, client_room, client_ips, client_status, connect_time
+        FROM waip_clients
+        WHERE client_nsp = '/waip' AND user_id IN (${platzhalter})
+        ORDER BY connect_time;
+      `)
+      .all(...ids);
+
+    // Namen der Leitstellen, Kreise, Träger und Wachen wie auf der Auswahlseite
+    const namen = new Map();
+    try {
+      for (const w of await db_wache_get_all()) if (!namen.has(String(w.nr))) namen.set(String(w.nr), w.name);
+    } catch (e) {
+      // ohne Namen weiter, es wird dann nur die Nummer angezeigt
+    }
+
+    const nach_benutzer = new Map(benutzer.map((b) => [b.id, { ...b, monitore: new Map() }]));
+    const monitor = (user_id, nr) => {
+      const b = nach_benutzer.get(user_id);
+      const schluessel = String(nr);
+      if (!b.monitore.has(schluessel)) {
+        b.monitore.set(schluessel, { wache_nr: schluessel, wache_name: namen.get(schluessel) || null, letzte_ip: null, erstmals: null, zuletzt_gesehen: null, verbindungen: [] });
+      }
+      return b.monitore.get(schluessel);
+    };
+    for (const g of gemerkt) Object.assign(monitor(g.user_id, g.wache_nr), { letzte_ip: g.letzte_ip ? String(g.letzte_ip).replace(/^::ffff:/, "") : null, erstmals: g.erstmals, zuletzt_gesehen: g.zuletzt_gesehen });
+    for (const v of verbunden) {
+      // Sockets, die noch keinen Alarmmonitor aufgerufen haben (kein Raum), zählen nicht
+      if (v.client_room === null || v.client_room === undefined || v.client_room === "") continue;
+      monitor(v.user_id, v.client_room).verbindungen.push({
+        ip: String(v.client_ips || "").split(",")[0].trim().replace(/^::ffff:/, "") || null,
+        seit: v.connect_time,
+        einsatz: v.client_status !== "Standby",
+      });
+    }
+
+    return [...nach_benutzer.values()].map((b) => {
+      const monitore = [...b.monitore.values()].sort((x, y) => y.verbindungen.length - x.verbindungen.length || String(y.zuletzt_gesehen || "").localeCompare(String(x.zuletzt_gesehen || "")));
+      return {
+        id: b.id,
+        user: b.user,
+        description: b.description,
+        permissions: b.permissions,
+        monitore: monitore,
+        online: monitore.reduce((n, m) => n + m.verbindungen.length, 0),
+        nummern_online: monitore.filter((m) => m.verbindungen.length > 0).length,
+      };
+    });
+  };
+
+  // Beschreibung eines Benutzers ändern (Wachen-Admin, Seite „Alarmmonitore“)
+  const db_user_set_beschreibung = (user_id, beschreibung) => {
+    return db.prepare(`UPDATE waip_user SET description = ? WHERE id = ?;`).run(String(beschreibung || "").trim().slice(0, 200), user_id).changes;
+  };
+
   // Neuen User anlegen. optionen.rechte_modus: "ergaenzen"/"ersetzen", optionen.anmeldung: { provider, sub }
   // verknüpft das neue Konto gleich mit Keycloak (z.B. vorab angelegt, bevor sich der Benutzer erstmals anmeldet)
   const auth_create_new_user = (user, password, description, permissions, ip_address, rollen = "", optionen = {}) => {
@@ -2465,6 +2627,9 @@ module.exports = (db, app_cfg) => {
           DELETE FROM waip_user_config WHERE user_id = ?;
         `);
         stmt2.run(user_id);
+        // Zuständigkeiten (als Wachen-Admin oder als verwalteter Monitor) und bekannte Monitore loeschen
+        db.prepare(`DELETE FROM waip_user_zustaendig WHERE verwalter_id = ? OR user_id = ?;`).run(user_id, user_id);
+        db.prepare(`DELETE FROM waip_monitore WHERE user_id = ?;`).run(user_id);
         // Nutzer loeschen
         const stmt3 = db.prepare(`
           DELETE FROM waip_user WHERE id = ?;
@@ -3252,6 +3417,16 @@ module.exports = (db, app_cfg) => {
     auth_ensureApi,
     auth_ensureAdmin,
     auth_ensureDatenpflege,
+    auth_monitore_recht,
+    db_monitore_verwaltbar_ids,
+    db_monitore_darf_verwalten,
+    db_zustaendig_alle,
+    db_zustaendig_setzen,
+    db_monitor_gesehen,
+    db_monitor_entfernen,
+    db_monitore_aufraeumen,
+    db_monitore_uebersicht,
+    db_user_set_beschreibung,
     auth_create_new_user,
     auth_user_ist_extern,
     auth_oidc_anmelden,

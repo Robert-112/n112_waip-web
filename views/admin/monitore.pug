@@ -1,0 +1,229 @@
+extends ../layout
+
+block content
+  //- Zeitstempel "YYYY-MM-DD HH:MM:SS" (Ortszeit) kurz anzeigen: heute nur Uhrzeit, sonst Datum + Uhrzeit
+  - const heute = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  - const zeit = (t) => { if (!t) return '–'; const [d, u] = String(t).split(' '); const hm = (u || '').slice(0, 5); return d === heute ? 'heute ' + hm : d.split('-').reverse().join('.') + ' ' + hm; }
+  - const anzahl_logins = monitore.length
+  - const anzahl_verbunden = monitore.reduce((n, b) => n + b.online, 0)
+  - const anzahl_getrennt = monitore.reduce((n, b) => n + b.monitore.filter((m) => m.verbindungen.length === 0).length, 0)
+  - const anzahl_mehrfach = monitore.filter((b) => b.nummern_online > 1).length
+  //- Randfarbe je Benutzer: Einsatz rot, alle verbunden grün, (teilweise) getrennt gelb, nichts bekannt grau
+  - const farbe_von = (b) => b.monitore.some((m) => m.verbindungen.some((v) => v.einsatz)) ? 'danger' : b.monitore.length === 0 ? 'secondary' : b.monitore.every((m) => m.verbindungen.length > 0) ? 'success' : 'warning'
+  main(role='main')
+    .container
+      if alle
+        +seitenkopf('Monitorübersicht', 'Alle Alarmmonitore angemeldeter Benutzer: verbunden, im Einsatz oder getrennt.', 'bi-display')
+      else
+        +seitenkopf('Monitorübersicht', 'Die Ihnen zugewiesenen Alarmmonitore: verbunden, im Einsatz oder getrennt.', 'bi-display')
+      +meldungen(error, success)
+
+      if anzahl_logins === 0
+        .alert.alert-info.d-flex.align-items-start.gap-2(role='note')
+          i.bi.bi-info-circle-fill.flex-shrink-0(aria-hidden='true')
+          if alle
+            div Es gibt noch keine Benutzer, deren Alarmmonitore hier angezeigt werden können.
+          else
+            div Ihnen sind noch keine Alarmmonitore zugewiesen. Bitte wenden Sie sich an die Administration des Wachalarms.
+      else
+        .d-flex.flex-wrap.align-items-center.gap-2.mb-3
+          span.badge.text-bg-secondary.fs-6.fw-normal
+            i.bi.bi-person.me-1(aria-hidden='true')
+            | #{anzahl_logins} Benutzer
+          span.badge.text-bg-success.fs-6.fw-normal
+            i.bi.bi-circle-fill.me-1(aria-hidden='true')
+            | #{anzahl_verbunden} verbunden
+          span.badge.fs-6.fw-normal(class=anzahl_getrennt > 0 ? 'text-bg-warning' : 'text-bg-secondary')
+            i.bi.bi-plug.me-1(aria-hidden='true')
+            | #{anzahl_getrennt} getrennt
+          if anzahl_mehrfach > 0
+            span.badge.text-bg-warning.fs-6.fw-normal
+              i.bi.bi-exclamation-triangle-fill.me-1(aria-hidden='true')
+              | #{anzahl_mehrfach} #{anzahl_mehrfach === 1 ? 'Login' : 'Logins'} an mehreren Stellen
+          .ms-auto.d-flex.flex-wrap.gap-2
+            input#monitore_suche.form-control.form-control-sm(type='search', placeholder='Benutzer suchen …', aria-label='Benutzer suchen', style='width: 14rem;')
+            //- Administratoren sehen sehr viele Benutzer: standardmäßig nur die mit bekannten Monitoren
+            select#monitore_filter.form-select.form-select-sm(aria-label='Anzeige filtern', style='width: auto;')
+              option(value='bekannt', selected=alle) Benutzer mit Monitoren
+              option(value='', selected=!alle) alle Benutzer
+              option(value='getrennt') nur mit getrennten Monitoren
+              option(value='mehrfach') nur Logins an mehreren Stellen
+            a.btn.btn-sm.btn-secondary.text-nowrap(href='/monitore')
+              i.bi.bi-arrow-clockwise.me-1(aria-hidden='true')
+              | Aktualisieren
+
+        each b in monitore
+          - const farbe = farbe_von(b)
+          - const getrennt = b.monitore.some((m) => m.verbindungen.length === 0)
+          .card.border-0.border-start.border-4.mb-3(class='border-' + farbe, data-login=b.id, data-suche=(b.user + ' ' + b.description).toLowerCase(), data-bekannt=b.monitore.length > 0 ? '1' : '0', data-getrennt=getrennt ? '1' : '0', data-mehrfach=b.nummern_online > 1 ? '1' : '0', class=alle && b.monitore.length === 0 ? 'd-none' : null)
+            .card-body.p-3
+              .d-flex.flex-wrap.align-items-center.gap-2
+                h2.h6.mb-0.d-flex.align-items-center.gap-2
+                  i.bi.bi-person-badge(class='text-' + farbe, aria-hidden='true')
+                  span.fw-semibold= b.user
+                if b.description
+                  span.text-body-secondary= b.description
+                if b.nummern_online > 1
+                  span.badge.text-bg-warning(title='Derselbe Login ist gerade an mehreren Stellen (Aufrufen) verbunden.')
+                    i.bi.bi-exclamation-triangle-fill.me-1(aria-hidden='true')
+                    | an #{b.nummern_online} Stellen gleichzeitig verbunden
+                .ms-auto.d-flex.flex-wrap.gap-2
+                  button.btn.btn-sm.btn-secondary(type='button', onclick='beschreibung_bearbeiten(this);', data-id=b.id, data-user=b.user, data-description=b.description)
+                    i.bi.bi-pencil-square.me-1(aria-hidden='true')
+                    | Beschreibung ändern
+                  button.btn.btn-sm.btn-primary(type='button', onclick='EinstellungenUser(this);', data-id=b.id, data-user=b.user)
+                    i.bi.bi-gear.me-1(aria-hidden='true')
+                    | Monitor-Einstellungen
+              if b.monitore.length === 0
+                .small.text-body-secondary.mt-2 Kein Alarmmonitor bekannt: in den letzten 90 Tagen nicht verbunden.
+              else
+                .table-responsive.mt-2
+                  table.table.table-sm.align-middle.mb-0
+                    thead
+                      tr.small
+                        th.fw-normal.text-body-secondary(style='width: 30%') Aufruf
+                        th.fw-normal.text-body-secondary(style='width: 10%') Status
+                        th.fw-normal.text-body-secondary Verbindungen
+                        th.fw-normal.text-body-secondary(style='width: 13%') zuletzt gesehen
+                        th.fw-normal.text-body-secondary.text-end(style='width: 13%') Aktion
+                    tbody
+                      each m in b.monitore
+                        - const verbunden = m.verbindungen.length > 0
+                        - const im_einsatz = m.verbindungen.some((v) => v.einsatz)
+                        tr
+                          td
+                            span.font-monospace= m.wache_nr
+                            if m.wache_name
+                              span.ms-2= m.wache_name
+                          td
+                            if im_einsatz
+                              span.badge.text-bg-danger
+                                i.bi.bi-bell-fill.me-1(aria-hidden='true')
+                                | Einsatz
+                            else if verbunden
+                              span.badge.text-bg-success
+                                i.bi.bi-circle-fill.me-1(aria-hidden='true')
+                                | Standby
+                            else
+                              span.badge.text-bg-warning
+                                i.bi.bi-plug.me-1(aria-hidden='true')
+                                | getrennt
+                          td.small
+                            if verbunden
+                              if m.verbindungen.length > 1
+                                .fw-semibold #{m.verbindungen.length} Monitore
+                              each v in m.verbindungen
+                                div
+                                  | IP-Adresse
+                                  span.font-monospace.ms-1= v.ip || 'unbekannt'
+                                  span.text-body-secondary.ms-1 · seit #{zeit(v.seit)}
+                            else
+                              | zuletzt von IP-Adresse
+                              span.font-monospace.ms-1= m.letzte_ip || 'unbekannt'
+                          td.small.text-nowrap
+                            if verbunden
+                              span.text-success jetzt
+                            else
+                              | #{zeit(m.zuletzt_gesehen)}
+                          td.text-end.text-nowrap
+                            if verbunden
+                              button.btn.btn-sm.btn-info(type='button', onclick='aktion_bestaetigen(this);', data-aktion='neu_laden', data-id=b.id, data-user=b.user, data-nr=m.wache_nr, data-einsatz=im_einsatz ? '1' : '0', data-anzahl=m.verbindungen.length)
+                                i.bi.bi-arrow-repeat.me-1(aria-hidden='true')
+                                | Neu laden
+                            else
+                              button.btn.btn-sm.btn-outline-danger(type='button', title='Nur aus dieser Liste entfernen; verbindet sich der Monitor wieder, erscheint er erneut.', onclick='aktion_bestaetigen(this);', data-aktion='entfernen', data-id=b.id, data-user=b.user, data-nr=m.wache_nr)
+                                i.bi.bi-x-lg.me-1(aria-hidden='true')
+                                | Aus Liste entfernen
+        #monitore_leer.alert.alert-secondary.d-none Keine Benutzer passen zur Suche bzw. zum Filter.
+        p.small.text-body-secondary
+          | „Getrennt“ sind Alarmmonitore, die in den letzten 90 Tagen verbunden waren und es gerade nicht sind. Erfasst werden nur angemeldete Monitore, keine Gäste.
+          | „Aus Liste entfernen“ löscht nur den Eintrag in dieser Übersicht (z.B. ein abgebautes Gerät oder ein einmaliger Probeaufruf), am Benutzer ändert sich nichts. Verbindet sich der Monitor wieder, erscheint er erneut.
+          | Wird ein Login an mehreren Stellen gleichzeitig verwendet, sollte jede Wache einen eigenen Login erhalten.
+
+  //- Beschreibung ändern
+  #beschreibungModal.modal.fade(tabindex='-1', aria-labelledby='beschreibungTitel', aria-hidden='true')
+    .modal-dialog.modal-dialog-centered
+      .modal-content
+        .modal-header
+          h5#beschreibungTitel.modal-title Beschreibung ändern
+          button.btn-close(type='button', data-bs-dismiss='modal', aria-label='Schließen')
+        .modal-body
+          form#beschreibungForm(action='/monitore/beschreibung', method='POST')
+            input(type='hidden', name='_csrf', value=csrf_token)
+            input#beschreibung_user_id(type='hidden', name='user_id', value='')
+            label.form-label(for='beschreibung_text') Beschreibung
+            input#beschreibung_text.form-control(type='text', name='description', maxlength='200', placeholder='z.B. Gerätehaus Süd, Fahrzeughalle')
+            .form-text Hilft Ihnen und der Administration, den Alarmmonitor zuzuordnen.
+        .modal-footer
+          button.btn.btn-primary(type='submit', form='beschreibungForm') Speichern
+          button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
+
+  //- Neu laden / Entfernen bestätigen
+  #aktionModal.modal.fade(tabindex='-1', aria-labelledby='aktionTitel', aria-hidden='true')
+    .modal-dialog.modal-dialog-centered
+      .modal-content
+        .modal-header
+          h5#aktionTitel.modal-title Bestätigen
+          button.btn-close(type='button', data-bs-dismiss='modal', aria-label='Schließen')
+        .modal-body
+          p#aktionText.mb-2
+          #aktionEinsatz.alert.alert-warning.d-flex.align-items-start.gap-2.mb-0.d-none(role='alert')
+            i.bi.bi-exclamation-triangle-fill.flex-shrink-0(aria-hidden='true')
+            div Auf diesem Alarmmonitor läuft gerade ein Einsatz. Nach dem Neuladen wird der Alarm erneut angezeigt und die Sprachausgabe wiederholt.
+          form#aktionForm(method='POST')
+            input(type='hidden', name='_csrf', value=csrf_token)
+            input#aktion_user_id(type='hidden', name='user_id', value='')
+            input#aktion_nr(type='hidden', name='wache_nr', value='')
+        .modal-footer
+          button#aktionKnopf.btn.btn-primary(type='submit', form='aktionForm') Ausführen
+          button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
+
+  - const einstellungen_action = '/monitore/einstellungen'
+  - const einstellungen_status_url = '/monitore/kalender_status'
+  include ../includes/einstellungen_dialog
+
+  script.
+    // Suche und Filter: ganze Benutzer-Blöcke (tbody) ein- und ausblenden
+    const monitore_filtern = function () {
+      const suche = (document.getElementById("monitore_suche")?.value || "").toLowerCase().trim();
+      const filter = document.getElementById("monitore_filter")?.value || "";
+      let sichtbar = 0;
+      document.querySelectorAll("[data-login]").forEach((t) => {
+        const passt = (!suche || t.dataset.suche.includes(suche)) && (!filter || t.dataset[filter] === "1");
+        t.classList.toggle("d-none", !passt);
+        if (passt) sichtbar++;
+      });
+      document.getElementById("monitore_leer")?.classList.toggle("d-none", sichtbar > 0);
+    };
+    document.getElementById("monitore_suche")?.addEventListener("input", monitore_filtern);
+    document.getElementById("monitore_filter")?.addEventListener("change", monitore_filtern);
+    monitore_filtern();
+
+    const beschreibung_bearbeiten = function (knopf) {
+      document.getElementById("beschreibungTitel").textContent = "Beschreibung von " + knopf.getAttribute("data-user");
+      document.getElementById("beschreibung_user_id").value = knopf.getAttribute("data-id");
+      document.getElementById("beschreibung_text").value = knopf.getAttribute("data-description") || "";
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("beschreibungModal")).show();
+    };
+    document.getElementById("beschreibungModal").addEventListener("shown.bs.modal", () => document.getElementById("beschreibung_text").focus());
+
+    const aktion_bestaetigen = function (knopf) {
+      const aktion = knopf.getAttribute("data-aktion");
+      const user = knopf.getAttribute("data-user");
+      const nr = knopf.getAttribute("data-nr");
+      const anzahl = Number(knopf.getAttribute("data-anzahl") || 1);
+      const form = document.getElementById("aktionForm");
+      form.action = "/monitore/" + aktion;
+      document.getElementById("aktion_user_id").value = knopf.getAttribute("data-id");
+      document.getElementById("aktion_nr").value = nr;
+      const neu_laden = aktion === "neu_laden";
+      document.getElementById("aktionTitel").textContent = neu_laden ? "Alarmmonitor neu laden" : "Aus Liste entfernen";
+      document.getElementById("aktionText").textContent = neu_laden
+        ? (anzahl > 1 ? "Alle " + anzahl + " Alarmmonitore" : "Den Alarmmonitor") + " " + nr + " von " + user + " jetzt neu laden?"
+        : "Den getrennten Alarmmonitor " + nr + " von " + user + " aus dieser Liste entfernen? Am Benutzer ändert sich nichts. Verbindet sich der Monitor wieder, erscheint er erneut.";
+      document.getElementById("aktionEinsatz").classList.toggle("d-none", !(neu_laden && knopf.getAttribute("data-einsatz") === "1"));
+      const ok = document.getElementById("aktionKnopf");
+      ok.textContent = neu_laden ? "Neu laden" : "Aus Liste entfernen";
+      ok.className = "btn " + (neu_laden ? "btn-primary" : "btn-danger");
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("aktionModal")).show();
+    };
