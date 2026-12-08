@@ -646,14 +646,23 @@ function karte_einpassen() {
     const co = r.geometry && r.geometry.coordinates;
     if (co && co.length) flaeche(L.latLngBounds(co.map(function (c) { return [c[1], c[0]]; })), linienRand);
   });
-  // Wachen-Punkt (Radius 8 + Rand 2) mit Namensschild darüber (Versatz 10 px + 6 px Pfeilabstand), je mal karteSkala
+  // Wachen-Punkt (Radius 8 + Rand 2) mit Namensschild (Versatz 10 px + 6 px Pfeilabstand), je mal karteSkala.
+  // Das Schild steht auf der Seite, die wachen_schilder_anordnen() gewählt hat (meist darüber).
   routenWachen.forEach(function (w) {
     const t = w.getTooltip && w.getTooltip();
     const el = t && t.getElement();
     const b = el ? el.offsetWidth : 0;
     const h = el ? el.offsetHeight : 0;
     const r = 10 * karteSkala;
-    elemente.push({ ll: w.getLatLng(), box: [-Math.max(b / 2, r), -(h ? h + 16 * karteSkala : r), Math.max(b / 2, r), r] });
+    const abstand = 16 * karteSkala;
+    const seite = (t && t.options.direction) || "top";
+    let box;
+    if (!el) box = [-r, -r, r, r];
+    else if (seite === "bottom") box = [-Math.max(b / 2, r), -r, Math.max(b / 2, r), h + abstand];
+    else if (seite === "right") box = [-r, -Math.max(h / 2, r), b + abstand, Math.max(h / 2, r)];
+    else if (seite === "left") box = [-(b + abstand), -Math.max(h / 2, r), r, Math.max(h / 2, r)];
+    else box = [-Math.max(b / 2, r), -(h + abstand), Math.max(b / 2, r), r];
+    elemente.push({ ll: w.getLatLng(), box: box });
   });
   if (!elemente.length) return;
 
@@ -2349,7 +2358,7 @@ function clear_route_layers() {
 // Routen zeichnen (gemeinsam mit dem Dashboard, siehe karte_routen.js). Passt die Karte NICHT ein,
 // das macht karte_einpassen() (bei neuen Routendaten und nach Größenänderungen).
 function draw_routes(routes) {
-  routenWachen = routen_zeichnen(map, routes, routeLayers);
+  routenWachen = routen_zeichnen(map, routes, routeLayers, { fahrzeit: true });
 }
 
 function create_inset_map(lat, lng) {

@@ -185,9 +185,48 @@ function einsatz_bounds() {
 // nicht näher heranzoomen, wenn Wache und Einsatzort dicht beieinander liegen
 var KARTE_MAX_ZOOM_EINPASSEN = 16;
 
-// Routen zeichnen (gemeinsam mit dem Alarmmonitor, siehe karte_routen.js)
+// Routen zeichnen (gemeinsam mit dem Alarmmonitor, siehe karte_routen.js). Fahrstrecke/Fahrzeit nur
+// in der vergrößerten Karte; in der kleinen Karte stehen sie bei den Wachen in der Tabelle.
 function drawRoutesOnMap(routes, targetMap, layerArr) {
-  routen_zeichnen(targetMap, routes, layerArr);
+  routen_zeichnen(targetMap, routes, layerArr, { fahrzeit: targetMap === fullscreenMap });
+}
+
+// Fahrstrecke/Fahrzeit unter dem Wachennamen in der Einsatzmittel-Tabelle. Die Erklärung erscheint als
+// Tooltip nur über dem Info-Symbol. Der Server schickt die Werte nur mit Berechtigung, sonst bleibt die
+// Spalte wie bisher.
+function fahrzeit_tooltips_entfernen() {
+  document.querySelectorAll("#table_einsatzmittel .wache-fahrzeit").forEach(function (el) {
+    var info = el.querySelector(".wache-fahrzeit-info");
+    var t = info && bootstrap.Tooltip.getInstance(info);
+    if (t) t.dispose();
+    el.remove();
+  });
+}
+function fahrzeit_tabelle_setzen() {
+  fahrzeit_tooltips_entfernen();
+  currentRoutes.forEach(function (route) {
+    var text = route_fahrzeit_text(route);
+    var th = route.station_id != null ? document.getElementById("wache_id_" + route.station_id) : null;
+    if (!text || !th) return;
+    var div = document.createElement("div");
+    div.className = "wache-fahrzeit small fw-normal text-body-secondary mt-1";
+    // Auto-Symbol in der Farbe der Route (wie auf der Karte)
+    var auto = document.createElement("i");
+    auto.className = "bi bi-car-front-fill me-1";
+    auto.setAttribute("aria-hidden", "true");
+    auto.style.color = route.color || "";
+    div.appendChild(auto);
+    div.appendChild(document.createTextNode(text + " "));
+    var info = document.createElement("i");
+    info.className = "bi bi-info-circle ms-1 wache-fahrzeit-info";
+    info.tabIndex = 0;
+    info.setAttribute("role", "button");
+    info.setAttribute("aria-label", "Erklärung zur Fahrzeit");
+    info.style.cursor = "help";
+    div.appendChild(info);
+    th.appendChild(div);
+    new bootstrap.Tooltip(info, { title: ROUTE_FAHRZEIT_HINWEIS, placement: "bottom" });
+  });
 }
 
 /* ########################### */
@@ -651,6 +690,7 @@ socket.on("io.Einsatz", function (data) {
   }
   // Alte Einsatzmittel loeschen
   var table_em = document.getElementById("table_einsatzmittel");
+  fahrzeit_tooltips_entfernen();
   table_em.getElementsByTagName("tbody")[0].innerHTML = "";
   // Einsatzmittel-Tabelle
   for (var i in data.einsatzmittel) {
@@ -720,6 +760,8 @@ socket.on("io.Einsatz", function (data) {
     // Einsatzmittel hinzuefuegen
     document.getElementById(wachen_idstr).appendChild(flex_div_em);
   }
+  // Fahrstrecke/Fahrzeit wieder unter die (neu angelegten) Wachennamen setzen
+  fahrzeit_tabelle_setzen();
   // Alte Routen entfernen
   routeLayers.forEach(function (l) { map.removeLayer(l); });
   routeLayers = [];
@@ -752,6 +794,7 @@ socket.on("io.routes", function (routes) {
   currentRoutes = routes || [];
   drawRoutesOnMap(currentRoutes, map, routeLayers);
   if (fullscreenMap) drawRoutesOnMap(currentRoutes, fullscreenMap, fullscreenRouteLayers);
+  fahrzeit_tabelle_setzen();
 
   // Kartenausschnitt auf Routen + Einsatzmarker anpassen.
   // Bounds direkt aus Koordinaten berechnen statt temporärer GeoJSON-Objekte (kein DOM-Overhead).

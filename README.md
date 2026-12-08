@@ -52,6 +52,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 - Darstellung von Einsatzart, Stichwort, Sondersignal, Ortsdaten (Objekt, Teilobjekt, Ort, Ortsteil, Straße, Hausnummer) inkl. Karte mit Markierung des Einsatzortes
     - das Sondersignal steht als runde Plakette neben dem Stichwort: weiß mit Glocke und langsam ausstrahlendem Ring = mit Sondersignal, dunkel mit durchgestrichener Glocke = ohne Sondersignal
 - Anzeige der Anfahrtswege von den alarmierten Wachen zum Einsatzort (optional, über einen eigenen [OSRM](https://project-osrm.org/)-Server)
+    - mit Login und Berechtigung zusätzlich Fahrstrecke und geschätzte Fahrzeit je Wache (Schätzwert für einen Pkw, keine Eintreffzeit)
 - mit Login zusätzlich eine kleine Detailkarte des Einsatzortes
 - Anzeige der alarmierten eigenen Einsatzmittel und weiterer beteiligter fremder Einsatzmittel
 - Beschreibung des Einsatzes
@@ -127,7 +128,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 - das Dashboard zeigt eine Gesamtübersicht für einen einzigen Einsatz
 - es zeigt, ebenso wie der Alarmmonitor, alle einsatzrelevanten Informationen an und berücksichtigt dabei die Berechtigungen des Nutzers (sofern angemeldet)
-- im Dashboard werden alle beteiligten Wachen inkl. der alarmierten Einsatzmittel und deren Anfahrtswege angezeigt
+- im Dashboard werden alle beteiligten Wachen inkl. der alarmierten Einsatzmittel und deren Anfahrtswege angezeigt, mit Login und Berechtigung inkl. Fahrstrecke und geschätzter Fahrzeit
 - es werden alle positiven Rückmeldungen zum Einsatz angezeigt, dabei erfolgt eine Zuordnung der Rückmeldungen zu den alarmierten Wachen
 - die Rückmeldungen werden je Wache gezählt, inkl. einer Gesamt-Übersicht (erscheint erst, wenn Rückmeldungen eingehen)
 - das Dashboard des Einsatzes aktualisiert sich von selbst, ohne dass die Seite neu geladen werden muss
@@ -282,6 +283,8 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 - neue lokale Rolle **Wachen-Admin**: betreut die ihm zugewiesenen Monitor-Logins (Status, Monitor-Einstellungen, Neu laden)
 - neue Seite `Monitorübersicht`: Status aller Alarmmonitore (Standby, Einsatz, getrennt), mehrfach verbundene Logins hervorgehoben
 - Monitor-Einstellungen (Anzeigezeit, Kartenbreite, Standby) in einem gemeinsamen Formular
+- Fahrstrecke und geschätzte Fahrzeit der Wachen zum Einsatzort (OSRM), nur mit Login und Berechtigung: im Alarmmonitor an der Karte, im Dashboard bei den Wachen und in der Vollbild-Karte
+- Namensschilder dicht beieinander liegender Wachen überdecken sich auf der Karte nicht mehr
 
 > Hinweis zum Update: Elasticsearch-Feld-Zuordnung aus `elastic/es-setup.txt` (Schritt 2) erneut ausführen.
 

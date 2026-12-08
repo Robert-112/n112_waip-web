@@ -16,7 +16,8 @@ module.exports = (app_cfg, logger) => {
     return ROUTE_COLORS[h % ROUTE_COLORS.length];
   };
 
-  // OSRM-Route abrufen: Rückgabe GeoJSON LineString oder null bei Fehler
+  // OSRM-Route abrufen: Rückgabe { geometry (GeoJSON LineString), distanz (Meter), dauer (Sekunden) }.
+  // Die Fahrzeit stammt aus dem Pkw-Profil von OSRM (ohne Ausrückzeit, Sondersignal und Verkehr).
   const get_route = async (fromLat, fromLng, toLat, toLng) => {
     const url = `http://${app_cfg.osrm.host}:${app_cfg.osrm.port}/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`;
     if (dev) logger.log("log", `OSRM get_route: Anfrage an ${url}`);
@@ -27,7 +28,11 @@ module.exports = (app_cfg, logger) => {
     if (!data.routes?.length) throw new Error("OSRM: Keine Route in der Antwort");
     const geom = data.routes[0].geometry;
     if (dev) logger.log("log", `OSRM get_route: Route erhalten, ${geom.coordinates?.length ?? 0} Koordinatenpunkte, Distanz=${data.routes[0].distance}m`);
-    return geom; // GeoJSON LineString
+    return {
+      geometry: geom,
+      distanz: Number.isFinite(data.routes[0].distance) ? data.routes[0].distance : null,
+      dauer: Number.isFinite(data.routes[0].duration) ? data.routes[0].duration : null,
+    };
   };
 
   // Schwerpunkt eines GeoJSON-Objekts berechnen
