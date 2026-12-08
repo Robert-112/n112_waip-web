@@ -1013,7 +1013,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
     }
   });
 
-  /* ##### Alarmmonitore (Administration und Wachen-Admin, Version 2.2.5) ##### */
+  /* ##### Alarmmonitore (Administration und Wachen-Admin, Version 2.2.4) ##### */
 
   // Ziel-Benutzer einer Aktion auf der Seite „Alarmmonitore“: nur, wenn der angemeldete Benutzer ihn verwalten
   // darf (bei jeder Anfrage frisch aus der Datenbank, nie aus dem Formular übernommen)

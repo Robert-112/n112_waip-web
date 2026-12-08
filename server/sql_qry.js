@@ -2329,7 +2329,7 @@ module.exports = (db, app_cfg) => {
     }
   };
 
-  /* ##### Wachen-Admin und Alarmmonitor-Übersicht (Version 2.2.5) ##### */
+  /* ##### Wachen-Admin und Alarmmonitor-Übersicht (Version 2.2.4) ##### */
 
   // Benutzer, die ein Wachen-Admin verwalten darf: keine Administratoren/API-Benutzer und keine Benutzer mit
   // Zusatzrollen (andere Wachen-Admins, Datenpfleger). Gilt bei jeder Abfrage, nicht nur beim Zuweisen, damit
