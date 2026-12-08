@@ -279,36 +279,33 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 ## 2.2.4 (Dezember 2026)
 
-- neue lokale Rolle **Wachen-Admin**: Die Administration weist ihm in der Benutzerverwaltung die Benutzer (Monitor-Logins) zu, für die er zuständig ist (auch Benutzer mehrerer Organisationen). In der `Monitorübersicht` sieht er je Login und aufgerufener Nummer, ob der Alarmmonitor im Standby, im Einsatz oder getrennt ist (mit „zuletzt gesehen“ und IP-Adresse). Er kann Monitor-Einstellungen und Beschreibung dieser Benutzer ändern, verbundene Monitore neu laden und getrennte aus der Liste entfernen. Im Benutzer-Dialog wird mit dieser Rolle die Auswahl der Logins rechts daneben angezeigt (breiterer Dialog, Suche, „nur ausgewählte“). Rechte, Passwörter, Keycloak, Netzkopplung und die übrige Administration sieht er nicht
-- `Monitorübersicht` auch für Administratoren (Menü Administration): dieselbe Übersicht für alle Benutzer, anfangs nur Benutzer mit bekannten Monitoren. Logins, die gleichzeitig an mehreren Stellen verbunden sind (z.B. ein Login für `6606` an den Wachen `660601` und `660602`), werden hervorgehoben
-- Alarmmonitore, die aus der Monitorübersicht neu geladen werden, zeigen vorher kurz einen Hinweis und laden erst, wenn der Server die Seite wirklich ausliefert
-- Einstellungen: Anzeigezeit, Kartenbreite und Standby stehen als „Monitor-Einstellungen“ in einem gemeinsamen Formular mit einem `Speichern` (bisher drei einzelne Formulare). Dieselben Felder nutzt der Dialog `Monitor-Einstellungen` in Benutzerverwaltung und Monitorübersicht (Template `views/includes/monitor_einstellungen.pug`). Im Log heißen eigene Änderungen jetzt ebenfalls `benutzer-einstellungen` (bisher `standby-einstellungen` bzw. `karte-einstellungen`)
-- Alarmmonitore merken sich je Benutzer und Nummer, wann sie zuletzt verbunden waren (neue Tabelle `waip_monitore`, Einträge nach 90 Tagen ohne Verbindung gelöscht); Zuständigkeiten in `waip_user_zustaendig`, `waip_clients` erhält die Benutzer-ID. Bestehende Datenbanken werden beim Start ergänzt
-- Log: neue Ereignisse `monitor-beschreibung`, `monitor-neu-laden`, `monitor-entfernt`, Felder `wachalarm.anzahl_monitore` und `wachalarm.anzahl_zustaendig`. Für Elasticsearch die Feld-Zuordnung aus `elastic/es-setup.txt` (Schritt 2) erneut ausführen
+- neue lokale Rolle **Wachen-Admin**: betreut die ihm zugewiesenen Monitor-Logins (Status, Monitor-Einstellungen, Neu laden)
+- neue Seite `Monitorübersicht`: Status aller Alarmmonitore (Standby, Einsatz, getrennt), mehrfach verbundene Logins hervorgehoben
+- Monitor-Einstellungen (Anzeigezeit, Kartenbreite, Standby) in einem gemeinsamen Formular
+
+> Hinweis zum Update: Elasticsearch-Feld-Zuordnung aus `elastic/es-setup.txt` (Schritt 2) erneut ausführen.
 
 ## 2.2.3-c (Dezember 2026)
 
-- Socket.IO: Clients mit socket.io-client 2.x (Engine.IO-Protokoll 3) werden wieder zugelassen (`allowEIO3`), z.B. das Standby-Skript älterer Wachalarm-Kiosk-Images bis 1.4; sie wurden bisher mit „Unsupported protocol version“ (Code 5) abgelehnt. Eine Sperre dieser Anfragen im vorgeschalteten Proxy (z.B. nginx `return 444` für `EIO≠4`) muss entfernt werden
-- Socket.IO: Clients, die sich direkt per WebSocket ohne vorheriges Polling verbinden (z.B. Standby-Skript der Kiosk-Images 07/2024 und 1.5), werden nicht mehr nach der halben Session-Laufzeit mit „failed to load session“ getrennt
-- Log: Verbinden, Trennen und Verbindungsfehler nennen die Art des Clients (Browser, Python, socket.io 2, nur WebSocket, Node.js), Elasticsearch-Feld `wachalarm.client_art`. Für Elasticsearch die Feld-Zuordnung aus `elastic/es-setup.txt` (Schritt 2) erneut ausführen
-- Anmeldung per Client-Zertifikat: der CN wird unabhängig von der Reihenfolge im Zertifikats-Subject gelesen. Neuere iPad-Zertifikate (`OU=…,OU=,CN=…` statt `CN=…,OU=…`) wurden bisher abgelehnt, weil immer der erste Bestandteil als CN galt
+- ältere Wachalarm-Kiosk-Images verbinden sich wieder zuverlässig
+- Anmeldung per Client-Zertifikat auch mit neueren iPad-Zertifikaten
+
+> Hinweis zum Update: eine Proxy-Sperre für alte socket.io-Clients (z.B. nginx `return 444`) entfernen, Elasticsearch-Feld-Zuordnung erneut ausführen.
 
 ## 2.2.3-b (November 2026)
 
-- Wetter im Standby: ein Wachen-Monitor nutzt wieder die Koordinate seiner Wache, auch wenn für den Kreis oder die Leitstelle ein Wetter-Standort eingetragen ist (bisher zeigte jede Wache das Wetter des Kreis-Eintrags). Reihenfolge: eigener Eintrag für die aufgerufene Nummer → Koordinate bzw. Mittelpunkt der Wachen → übergeordneter Eintrag (Träger → Kreis → Leitstelle)
-- Wetter-Standorte: ein Eintrag ohne Koordinate (nur feste Warnzelle) lässt sich jetzt auch anlegen, wenn es schon einen übergeordneten Eintrag gibt
+- Wetter im Standby: Wachen-Monitore zeigen wieder das Wetter ihrer Wache statt des Kreises
 
 ## 2.2.3 (November 2026)
 
-- Einstellungen: Hinweis, dass nur öffentliche Kalender von freigegebenen Servern möglich sind und weitere Server auf Anfrage vom Betreiber freigegeben werden können
-- Einstellungen: unter jeder gespeicherten Kalender-Adresse (Termine und eigener Ticker) wird angezeigt, ob die Verbindung funktioniert
-- Benutzerverwaltung: neuer Button `Einstellungen`, mit dem Administratoren die persönlichen Einstellungen eines Benutzers einsehen und ändern können (Anzeigezeit, Kartenbreite, Wetter, Kalender, Ticker)
-- Wetter im Standby ist für jedes Benutzerkonto eingeschaltet (auch neue Konten mit Zertifikat oder Keycloak), bis der Benutzer es ausschaltet
-- `WIDGET_WETTER_STANDARD` gilt nur noch für Monitore ohne Anmeldung und überstimmt nicht mehr die Einstellung angemeldeter Benutzer
-- Keycloak: neuer Schalter `OIDC_<ID>_PROXY`, der Server erreicht Keycloak dann über einen HTTP-Proxy (nur diese Verbindungen, alle anderen bleiben direkt); beim Update `npm install` ausführen (neues Paket `undici`)
-- Anzeigezeit: Auswahl nur noch bis zur Löschzeit der Einsätze (`TIME_TO_DELETE_WAIP`), größere Werte wurden bisher stillschweigend auf den Standard zurückgesetzt; `Standard` folgt jetzt wieder `DEFAULT_TIME_FOR_STANDBY`
-- Checkmk: neuer Schalter `NETZKOPPLUNG_CHECKMK_NETZE` (kommagetrennt, z.B. `165.149.0.0/16` oder `165.149.`), die Netzkopplungs-Meldung zählt dann nur Clients aus diesen Netzen und nennt ihre IP-Adressen
-- Log: abgelehnte Socket.IO-Verbindungen (z.B. Skripte mit veraltetem socket.io-Client, Code 5) werden pro IP und Fehlercode nur noch einmal in 10 Minuten gemeldet, danach als Zusammenfassung mit Anzahl; die Meldung nennt zusätzlich `EIO` und Transport. Für Elasticsearch die Feld-Zuordnung aus `elastic/es-setup.txt` (Schritt 2) erneut ausführen
+- Kalender: Hinweis auf freigegebene Server und Anzeige, ob die Verbindung funktioniert
+- Administratoren können die Einstellungen eines Benutzers ändern
+- Wetter im Standby standardmäßig eingeschaltet
+- Keycloak über HTTP-Proxy möglich (`OIDC_<ID>_PROXY`)
+- Checkmk: Netzkopplung auf bestimmte Netze beschränkbar (`NETZKOPPLUNG_CHECKMK_NETZE`)
+- Fehlerbehebung Anzeigezeit, weniger Log-Meldungen bei abgelehnten Verbindungen
+
+> Hinweis zum Update: `npm install` ausführen (neues Paket `undici`).
 
 ## 2.2.2 (November 2026)
 
