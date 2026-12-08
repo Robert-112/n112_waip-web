@@ -416,7 +416,7 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
     });
   };
 
-  // Routen für einen Socket senden – wählt route_full oder route_half je nach Berechtigung
+  // Routen für einen Socket senden – route_full mit Berechtigung (falls vorhanden), sonst route_half
   const routen_verteilen_socket = async (waip_id, socket) => {
     try {
       const routen = sql.db_routen_get(waip_id);
@@ -433,7 +433,10 @@ module.exports = (io, sql, fs, logger, app_cfg, tts) => {
       const payload = routen
         .filter((r) => !filterByWache || String(r.nr_wache).startsWith(wachen_nr))
         .map((r) => {
-          const geometry_str = permissions ? r.em_wgs84_route_full : r.em_wgs84_route_half;
+          // Mit Berechtigung die genaue Route, sonst die am Einsatzbereich gekürzte. Fehlt die genaue
+          // Route (Schnittstelle liefert nur ein Polygon, keine Koordinaten), auch mit Berechtigung
+          // die gekürzte nehmen - sie ist für jeden freigegeben.
+          const geometry_str = (permissions && r.em_wgs84_route_full) || r.em_wgs84_route_half;
           const base = { station_id: r.station_id, nr_wache: r.nr_wache, name_wache: r.name_wache, color: osrm.wachen_color(r.nr_wache) };
           // Strecke/Fahrzeit nur mit Berechtigung: aus ihnen ließe sich sonst die Entfernung zum
           // echten Einsatzort ablesen (eingeschränkte Nutzer sehen nur die gekürzte Route)
