@@ -356,6 +356,14 @@ function resize_text(reProcess) {
   }
 }
 
+// Geschützte Leerzeichen (z.B. aus dem Einsatzleitsystem) in normale umwandeln, unsichtbare
+// Wortverbinder entfernen. Sonst lässt sich der Text nicht umbrechen und textFit verkleinert
+// ihn auf eine einzige, winzige Zeile (Bemerkungszeile, 2.2.4-b).
+function umbrechbar(text) {
+  if (text === null || text === undefined) return "";
+  return String(text).replace(/[\u00a0\u2007\u202f]/g, " ").replace(/[\u2060\ufeff]/g, "");
+}
+
 // Text nach bestimmter Laenge, in Abhaengigkeit von Zeichen, umbrechen
 function break_text_25(text) {
   var new_text;
@@ -1633,7 +1641,7 @@ socket.on("io.new_waip", function (data) {
   }
   $("#ortsdaten").html(small_ortsdaten);
   // Besonderheiten zurücksetzen und dann neu schreiben
-  $("#besonderheiten").text(data.besonderheiten);
+  $("#besonderheiten").text(umbrechbar(data.besonderheiten));
   // alarmierte Einsatzmittel setzen
   $("#em_alarmiert_new").empty();
   const data_em_alarmiert = data.em_alarmiert;

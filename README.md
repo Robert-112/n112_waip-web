@@ -278,6 +278,10 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 # Versionsverlauf
 
+## 2.2.4-b (Dezember 2026)
+
+- Alarmmonitor: die Bemerkungszeile wird wieder in passender Schriftgröße über mehrere Zeilen umbrochen, auch wenn das Einsatzleitsystem geschützte Leerzeichen liefert (bisher eine einzige, sehr kleine Zeile); gilt auch für die Besonderheiten im Dashboard
+
 ## 2.2.4 (Dezember 2026)
 
 - neue lokale Rolle **Wachen-Admin**: betreut die ihm zugewiesenen Monitor-Logins (Status, Monitor-Einstellungen, Neu laden)
