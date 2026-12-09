@@ -1,0 +1,207 @@
+extends ../layout
+
+block content
+  main(role='main')
+    .container-fluid
+      +seitenkopf('Verknüpfte Wachen', 'Einsätze virtueller Wachen zusätzlich auf den Alarmmonitoren echter Wachen anzeigen.', 'bi-diagram-2')
+      +meldungen(error, success)
+
+      //- Erklärung: wozu, was passiert, was nicht
+      .row.g-3.mb-4
+        .col-12.col-xl-8
+          .card.border-0.h-100
+            .card-body
+              h2.h6.card-title.d-flex.align-items-center.gap-2
+                i.bi.bi-info-circle(aria-hidden='true')
+                span Wozu verknüpfte Wachen?
+              p.card-text.text-body-secondary
+                | Im Einsatzleitsystem gibt es manchmal Wachen, die es in Wirklichkeit nicht gibt, z.B. für einen
+                | Krankentransportwagen, den sich zwei Rettungswachen teilen. Sie sind nötig, um die Alarm- und
+                | Ausrückeordnung abzubilden, haben aber keinen eigenen Alarmmonitor. Hier legen Sie fest, auf den
+                | Alarmmonitoren welcher echten Wachen die Einsätze einer solchen virtuellen Wache erscheinen.
+              .accordion#hilfe
+                .accordion-item
+                  h3.accordion-header
+                    button.accordion-button.collapsed(type='button', data-bs-toggle='collapse', data-bs-target='#hilfe_wirkung', aria-expanded='false', aria-controls='hilfe_wirkung')
+                      i.bi.bi-gear.me-2(aria-hidden='true')
+                      | Was bewirkt eine Verknüpfung?
+                  #hilfe_wirkung.accordion-collapse.collapse(data-bs-parent='#hilfe')
+                    .accordion-body.small
+                      ul.mb-0.ps-3
+                        li.
+                          Wird ein Fahrzeug der virtuellen Wache alarmiert, erscheint der Einsatz auf den Alarmmonitoren
+                          aller zugeordneten Wachen, genau wie ein Einsatz eigener Fahrzeuge: mit Alarm, Sprachansage und
+                          dem Fahrzeug in der Liste der alarmierten Einsatzmittel. Auch ein Monitor, der später geöffnet
+                          oder neu geladen wird, zeigt den Einsatz.
+                        li.
+                          Steht ein Fahrzeug der virtuellen Wache nur im Einsatzvorschlag (ohne Alarmierungszeit), löst es
+                          #[strong keinen] Alarm aus – wie bei allen anderen Wachen auch.
+                        li.
+                          Die Verknüpfung gilt nur für die Alarmmonitore der zugeordneten Wachen selbst, nicht für
+                          Übersichten von Träger, Kreis oder Leitstelle.
+                        li.
+                          Änderungen gelten ab dem nächsten Einsatz bzw. dem nächsten Neuladen eines Monitors. Ein bereits
+                          angezeigter Einsatz wird nicht nachträglich verteilt.
+                .accordion-item
+                  h3.accordion-header
+                    button.accordion-button.collapsed(type='button', data-bs-toggle='collapse', data-bs-target='#hilfe_rechte', aria-expanded='false', aria-controls='hilfe_rechte')
+                      i.bi.bi-shield-lock.me-2(aria-hidden='true')
+                      | Berechtigungen: wer sieht die Einsatzdetails?
+                  #hilfe_rechte.accordion-collapse.collapse(data-bs-parent='#hilfe')
+                    .accordion-body.small
+                      p.mb-2.
+                        Die Verknüpfung ändert #[strong keine] Berechtigungen. Adresse, Einsatznummer und weitere Details
+                        eines Einsatzes der virtuellen Wache sieht nur, wer für die virtuelle Wache selbst berechtigt ist.
+                        Die Berechtigung für eine zugeordnete echte Wache reicht dafür nicht aus.
+                      p.mb-0.
+                        Sollen die Benutzer einer echten Wache die Details sehen, in der
+                        #[a(href='/adm_edit_users') Benutzerverwaltung] die Nummer der virtuellen Wache zusätzlich zu
+                        ihren Berechtigungen hinzufügen (z.B. #[code 619001,619050]). Ohne Eintrag der virtuellen Wache in
+                        den Wachen-Stammdaten gibt es keine Nummer dafür – dann sehen nur Administratoren die Details.
+                .accordion-item
+                  h3.accordion-header
+                    button.accordion-button.collapsed(type='button', data-bs-toggle='collapse', data-bs-target='#hilfe_beispiel', aria-expanded='false', aria-controls='hilfe_beispiel')
+                      i.bi.bi-lightbulb.me-2(aria-hidden='true')
+                      | Beispiel und Hinweise zur Schreibweise
+                  #hilfe_beispiel.accordion-collapse.collapse(data-bs-parent='#hilfe')
+                    .accordion-body.small
+                      p.mb-2.
+                        Der KTW der virtuellen Wache #[code LDS RW KTW Lübben/Brand] soll auf den Monitoren der
+                        Rettungswachen #[code 619001] (Lübben) und #[code 619023] (Brand) erscheinen: Verknüpfung mit
+                        diesem Namen anlegen und beide Wachen auswählen.
+                      ul.mb-0.ps-3
+                        li.
+                          Der Name muss #[strong genau] so geschrieben sein, wie er in den Einsatzdaten beim Fahrzeug steht,
+                          auch in Groß- und Kleinschreibung. Am besten aus der Vorschlagsliste der Wachen-Stammdaten wählen.
+                        li.
+                          Ist die virtuelle Wache in den Wachen-Stammdaten angelegt, erscheinen ihre Einsätze außerdem im
+                          Dashboard und auf den Übersichten von Träger, Kreis und Leitstelle.
+                        li.
+                          Eine Verknüpfung lässt sich auch für eine echte Wache anlegen, deren Einsätze zusätzlich auf dem
+                          Monitor einer anderen Wache erscheinen sollen.
+
+        .col-12.col-xl-4
+          .card.border-0.h-100
+            .card-body
+              h2.h6.card-title.d-flex.align-items-center.gap-2
+                i.bi.bi-exclamation-triangle(aria-hidden='true')
+                span Hinweise in der Tabelle
+              ul.list-unstyled.small.text-body-secondary.mb-0.d-flex.flex-column.gap-2
+                li
+                  span.badge.text-bg-success.me-1 in Stammdaten
+                  | Name gefunden, Nummer der virtuellen Wache für Berechtigungen.
+                li
+                  span.badge.text-bg-warning.me-1 nicht in Stammdaten
+                  | Anzeige auf den Monitoren funktioniert, Details aber nur für Administratoren. Schreibweise prüfen.
+                li
+                  span.badge.text-bg-danger.me-1 Schreibweise
+                  | Name nur in anderer Groß-/Kleinschreibung vorhanden, trifft beim Einsatz vermutlich nicht.
+                li
+                  span.badge.text-bg-warning.me-1 unbekannt / inaktiv
+                  | Zugeordnete Wache fehlt in den Stammdaten oder ist deaktiviert.
+
+      .d-flex.flex-wrap.align-items-center.justify-content-between.gap-2.mb-3
+        h2.h5.mb-0 Vorhandene Verknüpfungen
+        button.btn.btn-success.btn-sm(type='button', data-alias-neu)
+          i.bi.bi-plus-lg.me-1(aria-hidden='true')
+          | Verknüpfung anlegen
+
+      if gruppen.length === 0
+        p.text-body-secondary Es sind noch keine Wachen verknüpft.
+      else
+        .card.border-0
+          .table-responsive
+            table.table.table-hover.align-middle.mb-0
+              thead
+                tr
+                  th(scope='col') Virtuelle Wache
+                  th(scope='col') Stammdaten
+                  th(scope='col') Einsätze erscheinen auf
+                  th.text-end(scope='col', style='width: 110px')
+                    span.visually-hidden Aktion
+              tbody
+                each g in gruppen
+                  tr
+                    td.fw-semibold= g.name
+                    td.text-nowrap
+                      if g.stamm_nr
+                        span.badge(class=g.stamm_aktiv ? 'text-bg-success' : 'text-bg-warning', title=g.stamm_aktiv ? 'In den Wachen-Stammdaten vorhanden' : 'In den Wachen-Stammdaten deaktiviert')
+                          | #{g.stamm_nr}#{g.stamm_aktiv ? '' : ' · inaktiv'}
+                      else if g.stamm_name_aehnlich
+                        span.badge.text-bg-danger(title='In den Stammdaten steht „' + g.stamm_name_aehnlich + '“') Schreibweise
+                      else
+                        span.badge.text-bg-warning(title='Kein Eintrag mit diesem Namen in den Wachen-Stammdaten') nicht in Stammdaten
+                    td
+                      .d-flex.flex-wrap.gap-1
+                        each z in g.ziele
+                          if z.bekannt && z.aktiv
+                            span.badge.text-bg-secondary.fw-normal
+                              span.font-monospace.me-1= z.nr
+                              = z.name
+                          else
+                            span.badge.text-bg-warning.fw-normal(title=z.bekannt ? 'Wache ist deaktiviert' : 'Wachennummer nicht in den Stammdaten')
+                              span.font-monospace.me-1= z.nr
+                              = z.bekannt ? z.name + ' · inaktiv' : 'unbekannt'
+                    td.text-end.text-nowrap
+                      button.btn.btn-sm.btn-link.text-body(type='button', data-alias-bearbeiten=g.name, title='Verknüpfung bearbeiten', aria-label='Verknüpfung ' + g.name + ' bearbeiten')
+                        i.bi.bi-pencil(aria-hidden='true')
+                      button.btn.btn-sm.btn-link.text-danger(type='button', data-alias-loeschen=g.name, title='Verknüpfung löschen', aria-label='Verknüpfung ' + g.name + ' löschen')
+                        i.bi.bi-trash(aria-hidden='true')
+
+  //- Vorschlagslisten aus den Wachen-Stammdaten
+  datalist#liste_namen
+    each w in wachen
+      option(value=w.name)= w.nr
+  datalist#liste_wachen
+    each w in wachen
+      if w.aktiv
+        option(value=w.nr + ' ' + w.name)
+
+  //- Anlegen und Bearbeiten
+  #aliasModal.modal.fade(tabindex='-1', aria-labelledby='aliasTitel', aria-hidden='true')
+    .modal-dialog.modal-dialog-centered.modal-lg
+      .modal-content
+        .modal-header
+          h2#aliasTitel.modal-title.h5 Verknüpfung
+          button.btn-close(type='button', data-bs-dismiss='modal', aria-label='Schließen')
+        .modal-body
+          form#aliasForm(action='/adm_edit_alias/speichern', method='post', autocomplete='off')
+            input(type='hidden', name='_csrf', value=csrf_token)
+            input#alias_alter_name(type='hidden', name='alter_name')
+            .mb-3
+              label.form-label(for='alias_name') Virtuelle Wache
+              input#alias_name.form-control(type='text', name='name', list='liste_namen', maxlength='150', required, placeholder='z.B. LDS RW KTW Lübben/Brand')
+              #alias_name_hilfe.form-text Name genau wie in den Einsatzdaten beim Fahrzeug, am besten aus der Liste wählen.
+            label.form-label(for='alias_ziel') Einsätze erscheinen auf
+            .input-group
+              input#alias_ziel.form-control(type='text', list='liste_wachen', placeholder='Wache suchen (Nummer oder Name)')
+              button#alias_ziel_add.btn.btn-secondary(type='button')
+                i.bi.bi-plus-lg.me-1(aria-hidden='true')
+                | Hinzufügen
+            #alias_ziel_hilfe.form-text Eine oder mehrere echte Wachen. Mit Enter oder „Hinzufügen“ übernehmen.
+            #alias_ziele.d-flex.flex-wrap.gap-2.mt-2
+        .modal-footer
+          button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
+          button#alias_speichern.btn.btn-primary(type='submit', form='aliasForm') Speichern
+
+  //- Rückfrage vor dem Löschen
+  #loeschenModal.modal.fade(tabindex='-1', aria-labelledby='loeschenTitel', aria-hidden='true')
+    .modal-dialog.modal-dialog-centered
+      .modal-content
+        .modal-header
+          h2#loeschenTitel.modal-title.h5 Verknüpfung löschen?
+          button.btn-close(type='button', data-bs-dismiss='modal', aria-label='Schließen')
+        .modal-body
+          p.mb-0#loeschen_text
+          form#loeschenForm(action='/adm_edit_alias/loeschen', method='post')
+            input(type='hidden', name='_csrf', value=csrf_token)
+            input#loeschen_name(type='hidden', name='name')
+        .modal-footer
+          button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
+          button.btn.btn-danger(type='submit', form='loeschenForm')
+            i.bi.bi-trash.me-1(aria-hidden='true')
+            | Löschen
+
+  //- Daten für das Skript; "<" maskiert, damit Werte aus der Tabelle das Script-Element nicht beenden können
+  script#alias_daten(type='application/json')!= JSON.stringify({ gruppen: gruppen, wachen: wachen }).replace(/</g, '\\u003c')
+  script(src='/js/adm_edit_alias.js')

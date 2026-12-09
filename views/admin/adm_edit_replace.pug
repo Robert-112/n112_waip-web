@@ -5,6 +5,11 @@ block content
     .container-fluid
       +seitenkopf('Ersetzungen', 'Ersetzungen anlegen, bearbeiten und löschen. Ersetzungen für die Sprachansage lassen sich direkt probehören.', 'bi-arrow-left-right')
       +meldungen(error, null)
+      p.small.text-body-secondary.mt-n2.mb-3
+        i.bi.bi-diagram-2.me-1(aria-hidden='true')
+        | Verknüpfungen virtueller Wachen (früher Typ „Wachen-Alias“) stehen jetzt auf der Seite
+        a.ms-1(href='/adm_edit_alias') Verknüpfte Wachen
+        | .
       //- Rückmeldungen der Aktionen auf dieser Seite (vom Skript befüllt)
       #rp_meldung
 

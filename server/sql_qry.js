@@ -242,15 +242,21 @@ module.exports = (db, app_cfg) => {
   const db_einsatz_for_client_ermitteln = (socket, wachen_nr) => {
     return new Promise((resolve, reject) => {
       try {
-        let sql_filter = `(SELECT wa.nr_wache FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE ${wachen_nr} || '%' `;
+        // Einsatzmittel der Wache selbst und verknüpfter (virtueller) Wachen, die genau dieser Wache
+        // zugeordnet sind (waip_replace, rp_typ 'station_alias'), wie in db_einsatz_get_for_wache
+        let sql_filter = `((SELECT wa.nr_wache FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE ${wachen_nr} || '%'
+          OR em.em_station_name IN (SELECT rp_input FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_output = ?)) `;
+        let params = [wachen_nr.toString()];
 
         // wenn Wachen-ID 0 ist, dann % für SQL-Abfrage setzen
         if (parseInt(wachen_nr) == 0) {
           sql_filter = `(SELECT wa.nr_wache FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE '%' `;
+          params = [];
         }
         // wenn die Wachen-ID 1 bis 5 ist, handelt es sich um eine Leitstelle
         if (wachen_nr.toString().length === 1 && parseInt(wachen_nr) >= 1 && parseInt(wachen_nr) <= 5) {
           sql_filter = `(SELECT wa.nr_leitstelle FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE ${wachen_nr} `;
+          params = [];
         }
 
         // neuesten Einsatz für die gewählte Wachen-ID abfragen, in dem mindestens ein Einsatzmittel
@@ -265,7 +271,7 @@ module.exports = (db, app_cfg) => {
           AND em.em_zeitstempel_alarmierung != ''
           ORDER BY (SELECT zeitstempel FROM waip_einsaetze WHERE id = em.em_waip_einsaetze_id) DESC LIMIT 1
         `);
-        const row1 = stmt1.get();
+        const row1 = stmt1.get(...params);
 
         // Ob der Einsatz noch angezeigt werden darf, prüft der Aufrufer (waip.einsatz_anzeige_pruefen) mit
         // derselben Regel wie bei der Alarmierung (inkl. Alarmierungszeitpunkt der Wache bei Nachalarmierung)
@@ -433,21 +439,31 @@ module.exports = (db, app_cfg) => {
           if (einsatzdaten === undefined) {
             resolve(null);
           } else {
+            // Einsatzmittel verknüpfter (virtueller) Wachen, die genau dieser Wache zugeordnet sind (waip_replace,
+            // rp_typ 'station_alias': rp_input = Name der virtuellen Wache, rp_output = Nummer der echten Wache).
+            // Sie gehören für den Monitor dieser Wache zu den eigenen Einsatzmitteln. Nur für einzelne Wachen,
+            // nicht für Übersichten von Leitstelle, Kreis oder Träger.
+            const alias_sql = `em_station_name IN (SELECT rp_input FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_output = ?)`;
+            const alias_nr = wachen_nr.toString();
+
             // Filter für Einsatzmittel vorbereiten
-            let em_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache LIKE ${wachen_nr} || '%' AND aktiv = 1) `;
-            let emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache NOT LIKE ${wachen_nr} || '%' AND aktiv = 1) `;
+            let em_sql_filter = `AND (em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache LIKE ${wachen_nr} || '%' AND aktiv = 1) OR ${alias_sql}) `;
+            let emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache NOT LIKE ${wachen_nr} || '%' AND aktiv = 1) AND NOT ${alias_sql} `;
+            let alias_params = [alias_nr];
 
             // wenn wachen_nr 0, dann % fuer Abfrage festlegen
             if (parseInt(wachen_nr) == 0) {
               wachen_nr = "%";
               em_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache LIKE '%' AND aktiv = 1) `;
               emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache NOT LIKE '%' AND aktiv = 1) `;
+              alias_params = [];
             }
 
             // wenn die Wachen-ID 1 bis 5 ist, handelt es sich um eine Leitstelle
             if (wachen_nr.toString().length === 1 && parseInt(wachen_nr) >= 1 && parseInt(wachen_nr) <= 5) {
               em_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_leitstelle LIKE ${wachen_nr} AND aktiv = 1) `;
               emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_leitstelle NOT LIKE ${wachen_nr} AND aktiv = 1) `;
+              alias_params = [];
             }
 
             // Abfrage der alarmierten Einsatzmittel der Wache
@@ -465,7 +481,7 @@ module.exports = (db, app_cfg) => {
                 ;
               `);
             // Alle Einsatzmittel der Wache abfragen
-            const em_alarmiert_all = stmt1.all(waip_id.toString());
+            const em_alarmiert_all = stmt1.all(waip_id.toString(), ...alias_params);
             // nur Einsatzmittel als alarmiert zuordnen, wenn eine Alarmierungszeit gesetzt ist, das es sich sonst nicht um eine Alarmierung handelt
             einsatzdaten.em_alarmiert = em_alarmiert_all.filter((e) => e.zeit !== null && e.zeit !== undefined && e.zeit !== "");
 
@@ -484,7 +500,7 @@ module.exports = (db, app_cfg) => {
                 ;
               `);
             // weitere Einsatzmittel den Einsatzdaten zuordnen
-            const em_weitere = stmt2.all(waip_id.toString());
+            const em_weitere = stmt2.all(waip_id.toString(), ...alias_params);
             // weitere Einsatzmittel inkl. der alarmierten Einsatzmittel ohne Alarmierungszeit hinzufügen
             einsatzdaten.em_weitere = em_weitere.concat(em_alarmiert_all.filter((e) => e.zeit === null || e.zeit === undefined || e.zeit === ""));
 
@@ -3018,6 +3034,75 @@ module.exports = (db, app_cfg) => {
     });
   };
 
+  /* ##### Verknüpfte Wachen (waip_replace, rp_typ 'station_alias') ##### */
+  // rp_input = Name der (virtuellen) Wache, wie er beim Einsatzmittel in den Einsatzdaten steht,
+  // rp_output = Nummer der echten Wache, auf deren Alarmmonitor die Einsätze erscheinen. Ein Name kann
+  // mehreren Wachen zugeordnet sein (je Zuordnung eine Zeile).
+
+  // alle Verknüpfungen, gruppiert nach Name der virtuellen Wache, mit Prüfangaben aus den Wachen-Stammdaten
+  const db_wachen_alias_get_all = () => {
+    const rows = db
+      .prepare(
+        `
+        SELECT
+          r.id,
+          r.rp_input AS name,
+          r.rp_output AS nr,
+          (SELECT w.name_wache FROM waip_wachen w WHERE CAST(w.nr_wache AS TEXT) = r.rp_output ORDER BY w.aktiv DESC LIMIT 1) AS ziel_name,
+          (SELECT MAX(w.aktiv) FROM waip_wachen w WHERE CAST(w.nr_wache AS TEXT) = r.rp_output) AS ziel_aktiv,
+          (SELECT CAST(w.nr_wache AS TEXT) FROM waip_wachen w WHERE w.name_wache = r.rp_input ORDER BY w.aktiv DESC LIMIT 1) AS stamm_nr,
+          (SELECT MAX(w.aktiv) FROM waip_wachen w WHERE w.name_wache = r.rp_input) AS stamm_aktiv,
+          (SELECT w.name_wache FROM waip_wachen w WHERE w.name_wache = r.rp_input COLLATE NOCASE ORDER BY w.aktiv DESC LIMIT 1) AS stamm_name_aehnlich
+        FROM waip_replace r
+        WHERE r.rp_typ = 'station_alias'
+        ORDER BY r.rp_input COLLATE NOCASE, r.rp_output;
+      `
+      )
+      .all();
+
+    const gruppen = new Map();
+    for (const r of rows) {
+      if (!gruppen.has(r.name)) {
+        gruppen.set(r.name, {
+          name: r.name,
+          stamm_nr: r.stamm_nr,
+          stamm_aktiv: r.stamm_aktiv === 1,
+          // gleicher Name nur in anderer Groß-/Kleinschreibung: trifft beim Einsatz nicht
+          stamm_name_aehnlich: !r.stamm_nr && r.stamm_name_aehnlich ? r.stamm_name_aehnlich : null,
+          ziele: [],
+        });
+      }
+      gruppen.get(r.name).ziele.push({ id: r.id, nr: r.nr, name: r.ziel_name, aktiv: r.ziel_aktiv === 1, bekannt: r.ziel_name != null });
+    }
+    return [...gruppen.values()];
+  };
+
+  // Verknüpfungen einer virtuellen Wache ersetzen (alter_name leer = neu anlegen). Alle Zeilen des alten
+  // Namens werden in einem Zug durch die neuen Zuordnungen ersetzt.
+  const db_wachen_alias_speichern = db.transaction((alter_name, name, nummern) => {
+    if (alter_name) db.prepare(`DELETE FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_input = ?;`).run(alter_name);
+    const stmt = db.prepare(`INSERT INTO waip_replace (rp_typ, rp_input, rp_output) VALUES ('station_alias', ?, ?);`);
+    for (const nr of nummern) stmt.run(name, nr);
+  });
+
+  // alle Verknüpfungen einer virtuellen Wache löschen, liefert die Anzahl der gelöschten Zuordnungen
+  const db_wachen_alias_loeschen = (name) =>
+    db.prepare(`DELETE FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_input = ?;`).run(name).changes;
+
+  // Wachen für die Auswahl (ohne Global/Leitstellen-Einträge), aktive zuerst je Nummer
+  const db_wachen_alias_auswahl = () =>
+    db
+      .prepare(
+        `
+        SELECT CAST(nr_wache AS TEXT) AS nr, name_wache AS name, MAX(aktiv) AS aktiv
+        FROM waip_wachen
+        WHERE nr_wache IS NOT NULL AND nr_wache != 0 AND name_wache IS NOT NULL AND name_wache != ''
+        GROUP BY nr_wache, name_wache
+        ORDER BY nr_wache;
+      `
+      )
+      .all();
+
   /* ##### Standby-Widgets: Wetter-Standorte und Benutzereinstellungen ##### */
 
   // Alle Wetter-Standorte laden (sortiert nach Ebene: Leitstelle, Kreis, Träger, Wache)
@@ -3454,5 +3539,9 @@ module.exports = (db, app_cfg) => {
     db_replace_update,
     db_replace_delete,
     db_replace_create,
+    db_wachen_alias_get_all,
+    db_wachen_alias_speichern,
+    db_wachen_alias_loeschen,
+    db_wachen_alias_auswahl,
   };
 };
