@@ -1332,13 +1332,100 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
     return null;
   };
 
+  /* ##### Verknüpfte Wachen (waip_replace, rp_typ 'station_alias') ##### */
+
+  // Formulardaten prüfen: Name der virtuellen Wache und mindestens eine bekannte Wache als Ziel
+  const wachen_alias_pruefen = (body, gruppen) => {
+    const alter_name = String(body.alter_name || "");
+    const name = String(body.name || "").trim();
+    const roh = Array.isArray(body.nr) ? body.nr : body.nr ? [body.nr] : [];
+    const nummern = [...new Set(roh.map((n) => String(n).trim()).filter(Boolean))];
+
+    if (!name) return { fehler: "Bitte den Namen der virtuellen Wache angeben." };
+    if (name.length > 150) return { fehler: "Der Name der virtuellen Wache ist zu lang (max. 150 Zeichen)." };
+    if (alter_name && !gruppen.some((g) => g.name === alter_name)) {
+      return { fehler: `Die Verknüpfung „${alter_name}“ gibt es nicht mehr. Bitte die Seite neu laden.` };
+    }
+    if (name !== alter_name && gruppen.some((g) => g.name === name)) {
+      return { fehler: `Für „${name}“ gibt es bereits eine Verknüpfung. Bitte diese bearbeiten.` };
+    }
+    if (nummern.length === 0) return { fehler: "Bitte mindestens eine Wache auswählen, auf der die Einsätze erscheinen sollen." };
+
+    const wachen = sql.db_wachen_alias_auswahl();
+    const unbekannt = nummern.filter((nr) => !/^\d{1,10}$/.test(nr) || !wachen.some((w) => w.nr === nr));
+    if (unbekannt.length) return { fehler: `Unbekannte Wachennummer: ${unbekannt.join(", ")}. Bitte eine Wache aus der Liste wählen.` };
+    const eigene = wachen.find((w) => w.name === name);
+    if (eigene && nummern.includes(eigene.nr)) {
+      return { fehler: `Die Wache ${eigene.nr} ist die virtuelle Wache selbst, ihre Einsätze erscheinen dort ohnehin.` };
+    }
+    return { alter_name, name, nummern };
+  };
+
+  // Seite anzeigen
+  app.get("/adm_edit_alias", auth.ensureDatenpflege, async (req, res, next) => {
+    try {
+      res.render("admin/adm_edit_alias", {
+        public: app_cfg.public,
+        title: "Verknüpfte Wachen verwalten",
+        user: req.user,
+        session_max_age: app_cfg.global.session_cookie_max_age,
+        gruppen: sql.db_wachen_alias_get_all(),
+        wachen: sql.db_wachen_alias_auswahl(),
+        error: req.query.error || null,
+        success: req.query.success || null,
+      });
+    } catch (error) {
+      const err = new Error("Fehler beim Laden der Seite /adm_edit_alias. " + error);
+      logger.log("error", err);
+      err.status = 500;
+      next(err);
+    }
+  });
+
+  // Verknüpfung anlegen oder ändern (alter_name gesetzt = ändern)
+  app.post("/adm_edit_alias/speichern", auth.ensureDatenpflege, async (req, res) => {
+    try {
+      const geprueft = wachen_alias_pruefen(req.body, sql.db_wachen_alias_get_all());
+      if (geprueft.fehler) return res.redirect("/adm_edit_alias?error=" + encodeURIComponent(geprueft.fehler));
+      const { alter_name, name, nummern } = geprueft;
+      sql.db_wachen_alias_speichern(alter_name, name, nummern);
+      const text = `Verknüpfte Wache „${name}“ → ${nummern.join(", ")} wurde von ${req.user.user} ${alter_name ? "geändert" : "angelegt"}.`;
+      config_event(req, text, alter_name ? "wachen-alias-geaendert" : "wachen-alias-angelegt", alter_name ? "change" : "creation", {
+        ziel_id: name,
+      });
+      res.redirect(
+        "/adm_edit_alias?success=" +
+          encodeURIComponent(`Verknüpfung „${name}“ gespeichert. Sie gilt ab dem nächsten Einsatz bzw. dem nächsten Neuladen eines Monitors.`)
+      );
+    } catch (error) {
+      logger.log("error", `Verknüpfte Wache nicht gespeichert: ${error.message}`);
+      res.redirect("/adm_edit_alias?error=" + encodeURIComponent("Fehler beim Speichern der Verknüpfung. " + error.message));
+    }
+  });
+
+  // alle Verknüpfungen einer virtuellen Wache löschen
+  app.post("/adm_edit_alias/loeschen", auth.ensureDatenpflege, async (req, res) => {
+    try {
+      const name = String(req.body.name || "");
+      const anzahl = sql.db_wachen_alias_loeschen(name);
+      if (!anzahl) return res.redirect("/adm_edit_alias?error=" + encodeURIComponent("Diese Verknüpfung gibt es nicht (mehr)."));
+      config_event(req, `Verknüpfte Wache „${name}“ wurde von ${req.user.user} gelöscht.`, "wachen-alias-geloescht", "deletion", { ziel_id: name });
+      res.redirect("/adm_edit_alias?success=" + encodeURIComponent(`Verknüpfung „${name}“ gelöscht.`));
+    } catch (error) {
+      logger.log("error", `Verknüpfte Wache nicht gelöscht: ${error.message}`);
+      res.redirect("/adm_edit_alias?error=" + encodeURIComponent("Fehler beim Löschen der Verknüpfung. " + error.message));
+    }
+  });
+
   /* ##### Ersetzungen und Aussprache (waip_replace) ##### */
 
   // Typen mit Wirkung auf die Sprachansage (Probehören möglich, je Eingabewert nur ein Eintrag)
   const TTS_TYPEN = ["orte_tts", "em_tts"];
   const TTS_VORSCHAU_MAX_LAENGE = 500;
 
-  const ersetzung_laden = async (id) => (await sql.db_replace_get_all_full()).find((r) => r.id === Number(id));
+  // Verknüpfte Wachen (station_alias) liegen in derselben Tabelle, werden aber auf eigener Seite gepflegt
+  const ersetzungen_laden = async () => (await sql.db_replace_get_all_full()).filter((r) => r.rp_typ !== "station_alias");
+  const ersetzung_laden = async (id) => (await ersetzungen_laden()).find((r) => r.id === Number(id));
 
   // Seite anzeigen: alle Ersetzungen, Probehören für die Sprachansage
   /* ##### Ticker-Quellen (Kalender der Leitstellen und Kreise) ##### */
@@ -1430,7 +1517,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
         title: "Ersetzungen verwalten",
         user: req.user,
         session_max_age: app_cfg.global.session_cookie_max_age,
-        ersetzungen: await sql.db_replace_get_all_full(),
+        ersetzungen: await ersetzungen_laden(),
         tts_typen: TTS_TYPEN,
         tts_provider: tts.tts_provider_key(),
         tts_stimme: tts.tts_provider_key() === "piper" ? app_cfg.tts.piper_voice : null,
@@ -1508,8 +1595,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   });
 
   // Ersetzung speichern: mit id wird der Eintrag geändert, sonst neu angelegt. Bei den Sprachausgabe-Typen
-  // wird ein vorhandener Eintrag mit gleichem Eingabewert überschrieben (dort wirkt ohnehin nur einer);
-  // Wachen-Aliase dürfen denselben Eingabewert mehrfach haben (ein Name → mehrere Wachen).
+  // wird ein vorhandener Eintrag mit gleichem Eingabewert überschrieben (dort wirkt ohnehin nur einer).
   app.post("/adm_edit_replace/speichern", auth.ensureDatenpflege, checkContentType, async (req, res) => {
     try {
       const rp = {
@@ -1522,8 +1608,11 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
       if (rp.rp_typ !== "orte_tts") rp.rp_input = rp.rp_input.trim();
       const pruef_fehler = ersetzung_pruefen(rp);
       if (pruef_fehler) return res.status(400).json({ error: pruef_fehler });
+      if (rp.rp_typ === "station_alias") {
+        return res.status(400).json({ error: "Verknüpfte Wachen werden auf der Seite „Verknüpfte Wachen“ gepflegt." });
+      }
 
-      const vorhandene = await sql.db_replace_get_all_full();
+      const vorhandene = await ersetzungen_laden();
       if (!rp.id) {
         const gleich = TTS_TYPEN.includes(rp.rp_typ) && vorhandene.find((r) => r.rp_typ === rp.rp_typ && r.rp_input === rp.rp_input);
         if (gleich) rp.id = gleich.id;
@@ -1545,7 +1634,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
           ziel_id: rp.id,
         });
       }
-      res.json({ ok: true, id: rp.id, aktion, ersetzungen: await sql.db_replace_get_all_full() });
+      res.json({ ok: true, id: rp.id, aktion, ersetzungen: await ersetzungen_laden() });
     } catch (error) {
       logger.log("error", `Ersetzung nicht gespeichert: ${error.message}`);
       res.status(500).json({ error: "Fehler beim Speichern der Ersetzung. " + error.message });
@@ -1561,7 +1650,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
       config_event(req, `Ersetzung mit ID ${id} wurde von ${req.user.user} gelöscht.`, "ersetzung-geloescht", "deletion", {
         ziel_id: id,
       });
-      res.json({ ok: true, id, ersetzungen: await sql.db_replace_get_all_full() });
+      res.json({ ok: true, id, ersetzungen: await ersetzungen_laden() });
     } catch (error) {
       logger.log("error", `Ersetzung nicht gelöscht: ${error.message}`);
       res.status(500).json({ error: "Fehler beim Löschen der Ersetzung. " + error.message });

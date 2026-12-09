@@ -9,6 +9,7 @@
   const TTS_TYPEN = daten.tts_typen || ["orte_tts", "em_tts"];
 
   // Bekannte Typen mit Beschriftung; weitere Typen aus der Tabelle werden generisch angezeigt
+  // (verknüpfte Wachen, station_alias, haben eine eigene Seite und kommen hier nicht vor)
   const TYPEN = {
     orte_tts: {
       name: "Ortsdaten",
@@ -25,14 +26,6 @@
       inputHilfe: "Zweistellige Kennziffer aus dem Funkrufnamen, z.B. 23 bei „…/23-01“.",
       output: "So soll es gesprochen werden",
       outputHilfe: "Probehören spricht „Für <Ausgabewert> 1“, wie in der Alarmansage.",
-    },
-    station_alias: {
-      name: "Wachen-Alias",
-      zweck: "Alarmierung",
-      input: "Wachenname beim Einsatzmittel",
-      inputHilfe: "Name der Wache, wie er in den Einsatzdaten beim Einsatzmittel steht.",
-      output: "Wachennummer",
-      outputHilfe: "Einsätze mit diesem Wachennamen gehen zusätzlich an diese Wache. Ein Name darf mehreren Wachen zugeordnet sein.",
     },
   };
   const typInfo = (typ) =>

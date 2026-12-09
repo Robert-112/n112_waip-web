@@ -3034,6 +3034,75 @@ module.exports = (db, app_cfg) => {
     });
   };
 
+  /* ##### Verknüpfte Wachen (waip_replace, rp_typ 'station_alias') ##### */
+  // rp_input = Name der (virtuellen) Wache, wie er beim Einsatzmittel in den Einsatzdaten steht,
+  // rp_output = Nummer der echten Wache, auf deren Alarmmonitor die Einsätze erscheinen. Ein Name kann
+  // mehreren Wachen zugeordnet sein (je Zuordnung eine Zeile).
+
+  // alle Verknüpfungen, gruppiert nach Name der virtuellen Wache, mit Prüfangaben aus den Wachen-Stammdaten
+  const db_wachen_alias_get_all = () => {
+    const rows = db
+      .prepare(
+        `
+        SELECT
+          r.id,
+          r.rp_input AS name,
+          r.rp_output AS nr,
+          (SELECT w.name_wache FROM waip_wachen w WHERE CAST(w.nr_wache AS TEXT) = r.rp_output ORDER BY w.aktiv DESC LIMIT 1) AS ziel_name,
+          (SELECT MAX(w.aktiv) FROM waip_wachen w WHERE CAST(w.nr_wache AS TEXT) = r.rp_output) AS ziel_aktiv,
+          (SELECT CAST(w.nr_wache AS TEXT) FROM waip_wachen w WHERE w.name_wache = r.rp_input ORDER BY w.aktiv DESC LIMIT 1) AS stamm_nr,
+          (SELECT MAX(w.aktiv) FROM waip_wachen w WHERE w.name_wache = r.rp_input) AS stamm_aktiv,
+          (SELECT w.name_wache FROM waip_wachen w WHERE w.name_wache = r.rp_input COLLATE NOCASE ORDER BY w.aktiv DESC LIMIT 1) AS stamm_name_aehnlich
+        FROM waip_replace r
+        WHERE r.rp_typ = 'station_alias'
+        ORDER BY r.rp_input COLLATE NOCASE, r.rp_output;
+      `
+      )
+      .all();
+
+    const gruppen = new Map();
+    for (const r of rows) {
+      if (!gruppen.has(r.name)) {
+        gruppen.set(r.name, {
+          name: r.name,
+          stamm_nr: r.stamm_nr,
+          stamm_aktiv: r.stamm_aktiv === 1,
+          // gleicher Name nur in anderer Groß-/Kleinschreibung: trifft beim Einsatz nicht
+          stamm_name_aehnlich: !r.stamm_nr && r.stamm_name_aehnlich ? r.stamm_name_aehnlich : null,
+          ziele: [],
+        });
+      }
+      gruppen.get(r.name).ziele.push({ id: r.id, nr: r.nr, name: r.ziel_name, aktiv: r.ziel_aktiv === 1, bekannt: r.ziel_name != null });
+    }
+    return [...gruppen.values()];
+  };
+
+  // Verknüpfungen einer virtuellen Wache ersetzen (alter_name leer = neu anlegen). Alle Zeilen des alten
+  // Namens werden in einem Zug durch die neuen Zuordnungen ersetzt.
+  const db_wachen_alias_speichern = db.transaction((alter_name, name, nummern) => {
+    if (alter_name) db.prepare(`DELETE FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_input = ?;`).run(alter_name);
+    const stmt = db.prepare(`INSERT INTO waip_replace (rp_typ, rp_input, rp_output) VALUES ('station_alias', ?, ?);`);
+    for (const nr of nummern) stmt.run(name, nr);
+  });
+
+  // alle Verknüpfungen einer virtuellen Wache löschen, liefert die Anzahl der gelöschten Zuordnungen
+  const db_wachen_alias_loeschen = (name) =>
+    db.prepare(`DELETE FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_input = ?;`).run(name).changes;
+
+  // Wachen für die Auswahl (ohne Global/Leitstellen-Einträge), aktive zuerst je Nummer
+  const db_wachen_alias_auswahl = () =>
+    db
+      .prepare(
+        `
+        SELECT CAST(nr_wache AS TEXT) AS nr, name_wache AS name, MAX(aktiv) AS aktiv
+        FROM waip_wachen
+        WHERE nr_wache IS NOT NULL AND nr_wache != 0 AND name_wache IS NOT NULL AND name_wache != ''
+        GROUP BY nr_wache, name_wache
+        ORDER BY nr_wache;
+      `
+      )
+      .all();
+
   /* ##### Standby-Widgets: Wetter-Standorte und Benutzereinstellungen ##### */
 
   // Alle Wetter-Standorte laden (sortiert nach Ebene: Leitstelle, Kreis, Träger, Wache)
@@ -3470,5 +3539,9 @@ module.exports = (db, app_cfg) => {
     db_replace_update,
     db_replace_delete,
     db_replace_create,
+    db_wachen_alias_get_all,
+    db_wachen_alias_speichern,
+    db_wachen_alias_loeschen,
+    db_wachen_alias_auswahl,
   };
 };
