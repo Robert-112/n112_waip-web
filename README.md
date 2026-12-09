@@ -278,6 +278,10 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 # Versionsverlauf
 
+## 2.2.4-c (Dezember 2026)
+
+- Alarmmonitor: Einsätze verknüpfter (virtueller) Wachen, z.B. eines gemeinsamen KTW, werden auf den Monitoren der zugeordneten echten Wachen wieder angezeigt (seit 2.2 nicht mehr), auch nach dem Neuladen des Monitors; die Einsatzmittel stehen dort bei den alarmierten Einsatzmitteln. Einsatzmittel ohne Alarmierungszeit lösen weiterhin keinen Alarm aus
+
 ## 2.2.4-b (Dezember 2026)
 
 - Alarmmonitor: die Bemerkungszeile wird wieder in passender Schriftgröße über mehrere Zeilen umbrochen, auch wenn das Einsatzleitsystem geschützte Leerzeichen liefert (bisher eine einzige, sehr kleine Zeile); gilt auch für die Besonderheiten im Dashboard

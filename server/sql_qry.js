@@ -242,15 +242,21 @@ module.exports = (db, app_cfg) => {
   const db_einsatz_for_client_ermitteln = (socket, wachen_nr) => {
     return new Promise((resolve, reject) => {
       try {
-        let sql_filter = `(SELECT wa.nr_wache FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE ${wachen_nr} || '%' `;
+        // Einsatzmittel der Wache selbst und verknüpfter (virtueller) Wachen, die genau dieser Wache
+        // zugeordnet sind (waip_replace, rp_typ 'station_alias'), wie in db_einsatz_get_for_wache
+        let sql_filter = `((SELECT wa.nr_wache FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE ${wachen_nr} || '%'
+          OR em.em_station_name IN (SELECT rp_input FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_output = ?)) `;
+        let params = [wachen_nr.toString()];
 
         // wenn Wachen-ID 0 ist, dann % für SQL-Abfrage setzen
         if (parseInt(wachen_nr) == 0) {
           sql_filter = `(SELECT wa.nr_wache FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE '%' `;
+          params = [];
         }
         // wenn die Wachen-ID 1 bis 5 ist, handelt es sich um eine Leitstelle
         if (wachen_nr.toString().length === 1 && parseInt(wachen_nr) >= 1 && parseInt(wachen_nr) <= 5) {
           sql_filter = `(SELECT wa.nr_leitstelle FROM waip_wachen wa WHERE wa.id = em.em_station_id) LIKE ${wachen_nr} `;
+          params = [];
         }
 
         // neuesten Einsatz für die gewählte Wachen-ID abfragen, in dem mindestens ein Einsatzmittel
@@ -265,7 +271,7 @@ module.exports = (db, app_cfg) => {
           AND em.em_zeitstempel_alarmierung != ''
           ORDER BY (SELECT zeitstempel FROM waip_einsaetze WHERE id = em.em_waip_einsaetze_id) DESC LIMIT 1
         `);
-        const row1 = stmt1.get();
+        const row1 = stmt1.get(...params);
 
         // Ob der Einsatz noch angezeigt werden darf, prüft der Aufrufer (waip.einsatz_anzeige_pruefen) mit
         // derselben Regel wie bei der Alarmierung (inkl. Alarmierungszeitpunkt der Wache bei Nachalarmierung)
@@ -433,21 +439,31 @@ module.exports = (db, app_cfg) => {
           if (einsatzdaten === undefined) {
             resolve(null);
           } else {
+            // Einsatzmittel verknüpfter (virtueller) Wachen, die genau dieser Wache zugeordnet sind (waip_replace,
+            // rp_typ 'station_alias': rp_input = Name der virtuellen Wache, rp_output = Nummer der echten Wache).
+            // Sie gehören für den Monitor dieser Wache zu den eigenen Einsatzmitteln. Nur für einzelne Wachen,
+            // nicht für Übersichten von Leitstelle, Kreis oder Träger.
+            const alias_sql = `em_station_name IN (SELECT rp_input FROM waip_replace WHERE rp_typ = 'station_alias' AND rp_output = ?)`;
+            const alias_nr = wachen_nr.toString();
+
             // Filter für Einsatzmittel vorbereiten
-            let em_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache LIKE ${wachen_nr} || '%' AND aktiv = 1) `;
-            let emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache NOT LIKE ${wachen_nr} || '%' AND aktiv = 1) `;
+            let em_sql_filter = `AND (em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache LIKE ${wachen_nr} || '%' AND aktiv = 1) OR ${alias_sql}) `;
+            let emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache NOT LIKE ${wachen_nr} || '%' AND aktiv = 1) AND NOT ${alias_sql} `;
+            let alias_params = [alias_nr];
 
             // wenn wachen_nr 0, dann % fuer Abfrage festlegen
             if (parseInt(wachen_nr) == 0) {
               wachen_nr = "%";
               em_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache LIKE '%' AND aktiv = 1) `;
               emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_wache NOT LIKE '%' AND aktiv = 1) `;
+              alias_params = [];
             }
 
             // wenn die Wachen-ID 1 bis 5 ist, handelt es sich um eine Leitstelle
             if (wachen_nr.toString().length === 1 && parseInt(wachen_nr) >= 1 && parseInt(wachen_nr) <= 5) {
               em_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_leitstelle LIKE ${wachen_nr} AND aktiv = 1) `;
               emnot_sql_filter = `AND em_station_id IN (SELECT id FROM waip_wachen WHERE nr_leitstelle NOT LIKE ${wachen_nr} AND aktiv = 1) `;
+              alias_params = [];
             }
 
             // Abfrage der alarmierten Einsatzmittel der Wache
@@ -465,7 +481,7 @@ module.exports = (db, app_cfg) => {
                 ;
               `);
             // Alle Einsatzmittel der Wache abfragen
-            const em_alarmiert_all = stmt1.all(waip_id.toString());
+            const em_alarmiert_all = stmt1.all(waip_id.toString(), ...alias_params);
             // nur Einsatzmittel als alarmiert zuordnen, wenn eine Alarmierungszeit gesetzt ist, das es sich sonst nicht um eine Alarmierung handelt
             einsatzdaten.em_alarmiert = em_alarmiert_all.filter((e) => e.zeit !== null && e.zeit !== undefined && e.zeit !== "");
 
@@ -484,7 +500,7 @@ module.exports = (db, app_cfg) => {
                 ;
               `);
             // weitere Einsatzmittel den Einsatzdaten zuordnen
-            const em_weitere = stmt2.all(waip_id.toString());
+            const em_weitere = stmt2.all(waip_id.toString(), ...alias_params);
             // weitere Einsatzmittel inkl. der alarmierten Einsatzmittel ohne Alarmierungszeit hinzufügen
             einsatzdaten.em_weitere = em_weitere.concat(em_alarmiert_all.filter((e) => e.zeit === null || e.zeit === undefined || e.zeit === ""));
 
