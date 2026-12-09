@@ -281,7 +281,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 ## 2.2.4-c (Dezember 2026)
 
 - Alarmmonitor: Einsätze verknüpfter (virtueller) Wachen, z.B. eines gemeinsamen KTW, werden auf den Monitoren der zugeordneten echten Wachen wieder angezeigt (seit 2.2 nicht mehr), auch nach dem Neuladen des Monitors; die Einsatzmittel stehen dort bei den alarmierten Einsatzmitteln. Einsatzmittel ohne Alarmierungszeit lösen weiterhin keinen Alarm aus
-- neue Seite `Verknüpfte Wachen` (Administratoren und Datenpfleger): Übersicht je virtueller Wache, Auswahl aus den Wachen-Stammdaten, Hinweise auf Schreibweise und unbekannte Wachen, Erklärung zu Wirkung und Berechtigungen; der Typ „Wachen-Alias“ ist dafür aus den Ersetzungen entfallen
+- neue Seite `Verknüpfte Wachen` (nur Administratoren): Übersicht je virtueller Wache, Auswahl aus den Wachen-Stammdaten, Hinweise auf Schreibweise und unbekannte Wachen, Erklärung zu Wirkung und Berechtigungen; der Typ „Wachen-Alias“ ist dafür aus den Ersetzungen entfallen
 
 ## 2.2.4-b (Dezember 2026)
 

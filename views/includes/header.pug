@@ -51,9 +51,10 @@ header
                   a.dropdown-item(href='/adm_edit_wachen')
                     i.bi.bi-building.me-2(aria-hidden='true')
                     | Wachen bearbeiten
-                  a.dropdown-item(href='/adm_edit_alias')
-                    i.bi.bi-diagram-2.me-2(aria-hidden='true')
-                    | Verknüpfte Wachen
+                  if istAdminNutzer
+                    a.dropdown-item(href='/adm_edit_alias')
+                      i.bi.bi-diagram-2.me-2(aria-hidden='true')
+                      | Verknüpfte Wachen
                   a.dropdown-item(href='/adm_edit_wetter')
                     i.bi.bi-cloud-sun.me-2(aria-hidden='true')
                     | Wetter-Standorte
