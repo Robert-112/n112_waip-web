@@ -1333,6 +1333,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   };
 
   /* ##### Verknüpfte Wachen (waip_replace, rp_typ 'station_alias') ##### */
+  // nur Administratoren: eine falsche Verknüpfung löst Alarme auf fremden Wachen aus
 
   // Formulardaten prüfen: Name der virtuellen Wache und mindestens eine bekannte Wache als Ziel
   const wachen_alias_pruefen = (body, gruppen) => {
@@ -1362,7 +1363,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   };
 
   // Seite anzeigen
-  app.get("/adm_edit_alias", auth.ensureDatenpflege, async (req, res, next) => {
+  app.get("/adm_edit_alias", auth.ensureAdmin, async (req, res, next) => {
     try {
       res.render("admin/adm_edit_alias", {
         public: app_cfg.public,
@@ -1383,7 +1384,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   });
 
   // Verknüpfung anlegen oder ändern (alter_name gesetzt = ändern)
-  app.post("/adm_edit_alias/speichern", auth.ensureDatenpflege, async (req, res) => {
+  app.post("/adm_edit_alias/speichern", auth.ensureAdmin, async (req, res) => {
     try {
       const geprueft = wachen_alias_pruefen(req.body, sql.db_wachen_alias_get_all());
       if (geprueft.fehler) return res.redirect("/adm_edit_alias?error=" + encodeURIComponent(geprueft.fehler));
@@ -1404,7 +1405,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   });
 
   // alle Verknüpfungen einer virtuellen Wache löschen
-  app.post("/adm_edit_alias/loeschen", auth.ensureDatenpflege, async (req, res) => {
+  app.post("/adm_edit_alias/loeschen", auth.ensureAdmin, async (req, res) => {
     try {
       const name = String(req.body.name || "");
       const anzahl = sql.db_wachen_alias_loeschen(name);
