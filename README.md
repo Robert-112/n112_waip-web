@@ -281,6 +281,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 ## 2.2.4-d (Dezember 2026)
 
 - Alarmmonitor auf älteren Browsern (z.B. Samsung-Displays mit Tizen): Standby-Uhr wieder in voller Größe, Wetter, Termine und Ticker werden wieder angezeigt; neuere Browser sind nicht betroffen
+- Sicherheitsupdates der Abhängigkeiten (Socket.IO/engine.io, ws), ohne funktionale Änderungen
 
 ## 2.2.4-c (Dezember 2026)
 
