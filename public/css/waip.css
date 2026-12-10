@@ -296,8 +296,6 @@ audio {
 #standbytimer-text {
   text-shadow: 0 1px 3px rgba(0,0,0,0.85);
   /* wächst mit der Bildschirmhöhe, damit die Restzeit auch aus Entfernung lesbar bleibt */
-  /* Ersatzwert für Browser ohne clamp() (Chromium < 79, z.B. Samsung-Signage mit Tizen 4–6.0) */
-  font-size: 1.7vh;
   font-size: clamp(0.75rem, 1.7vh, 2.6rem);
   line-height: 1;
   white-space: nowrap;
@@ -508,7 +506,7 @@ audio {
      Zeile. Keine festen Beschriftungen (Einbrennschutz), die Bänder wandern zusätzlich in der Höhe (JS). ***/
 #standby_ticker {
   flex: none;
-  --ticker-schrift: calc(var(--standby-schrift) * 1.7);
+  --ticker-schrift: max(12px, calc(var(--standby-schrift) * 1.7));
   font-size: var(--ticker-schrift);
   line-height: 1.2;
   /* Spielraum, in dem die Bänder wandern */
@@ -618,31 +616,14 @@ audio {
 /*** Standby: Uhr, Gefahrenhinweise und Widgets als ein Block, der als Ganzes wandert (Einbrennschutz).
      Querformat: links Uhr + Gefahren, rechts Wetter + Termine. Hochformat (siehe unten): untereinander. ***/
 /* Grundschrift für Gefahren, Widgets und Wachenname, folgt Breite und Höhe des Bildschirms */
-/* Ältere Browser ohne clamp()/min()/max() (Chromium < 79, z.B. Samsung-Signage mit Tizen 4–6.0) bekommen
-   einfache Ersatzwerte. In Variablen wird ein ungültiger Wert nicht verworfen, sondern macht jede Regel
-   ungültig, die ihn benutzt – deshalb stehen die neuen Werte in @supports-Blöcken (siehe unten). */
 #waipclock {
-  --standby-schrift: 0.85vw;
+  --standby-schrift: clamp(10px, min(0.85vw, 1.6vh), 28px);
 }
 
 /* Wachenname unten: so groß wie die Widgets, damit er zum übrigen Inhalt passt */
 #wachenname_footer .h4 {
-  font-size: calc(var(--standby-schrift) * 1.1);
+  font-size: max(9px, calc(var(--standby-schrift) * 1.1));
   margin-bottom: 0;
-}
-
-@supports (width: clamp(1px, 2px, 3px)) {
-  #waipclock {
-    --standby-schrift: clamp(10px, min(0.85vw, 1.6vh), 28px);
-  }
-
-  #wachenname_footer .h4 {
-    font-size: max(9px, calc(var(--standby-schrift) * 1.1));
-  }
-
-  #standby_ticker {
-    --ticker-schrift: max(12px, calc(var(--standby-schrift) * 1.7));
-  }
 }
 
 #standby_block {
@@ -653,7 +634,7 @@ audio {
   width: 50%;
   height: 60%;
   display: flex;
-  /* Abstand Uhr -> Widgets als margin an #standby_widgets (Flex-gap gibt es erst ab Chromium 84) */
+  gap: 4%;
   /* transform statt left/top – Compositor-Thread, kein Layout-Reflow */
   transition: transform 0.5s ease-in-out;
   z-index: 1;
@@ -682,22 +663,15 @@ audio {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  display: flex;
-  flex-direction: column;
 }
 
-/* Datum etwas kleiner als früher (80/20), damit unter der Uhr Platz für Gefahren bleibt.
-   Aufteilung über Flex-Anteile statt Prozenthöhen: ältere Browser (z.B. Samsung-Signage mit Tizen 4)
-   lösen Prozenthöhen in Flex-Elementen nicht auf, textFit maß dann nur eine Textzeile und die Uhr
-   wurde winzig. */
+/* Datum etwas kleiner als früher (80/20), damit unter der Uhr Platz für Gefahren bleibt */
 #time {
-  flex: 84 1 0;
-  min-height: 0;
+  height: 84%;
 }
 
 #day {
-  flex: 16 1 0;
-  min-height: 0;
+  height: 16%;
 }
 
 /* Gefahrenhinweise unter der Uhr: Unwetterwarnung (DWD) und Waldbrandgefahr */
@@ -775,7 +749,6 @@ audio {
 #standby_widgets {
   flex: 0 0 30%;
   min-width: 0;
-  margin-left: 4%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1002,25 +975,14 @@ audio {
 /* Hochformat (Tablet, Smartphone, hochkant montierter Monitor): alles untereinander */
 @media (max-aspect-ratio: 1/1) {
   #waipclock {
-    --standby-schrift: 1.45vh;
-  }
-
-  @supports (width: clamp(1px, 2px, 3px)) {
-    #waipclock {
-      --standby-schrift: clamp(10px, min(2.6vw, 1.45vh), 30px);
-    }
+    --standby-schrift: clamp(10px, min(2.6vw, 1.45vh), 30px);
   }
 
   #standby_block {
     flex-direction: column;
     width: 90%;
     height: 50%;
-  }
-
-  /* Abstand Uhr -> Widgets untereinander (statt gap, siehe oben) */
-  #standby_widgets {
-    margin-left: 0;
-    margin-top: 3vh;
+    gap: 3vh;
   }
 
   #standby_block.mit-gefahren {
@@ -1044,10 +1006,8 @@ audio {
 
 /* sehr flache Bildschirme (z.B. Smartphone quer): kleinere Mindestschrift, Termine ohne Ortsangabe */
 @media (min-aspect-ratio: 1/1) and (max-height: 500px) {
-  @supports (width: clamp(1px, 2px, 3px)) {
-    #waipclock {
-      --standby-schrift: clamp(7px, min(0.85vw, 1.6vh), 28px);
-    }
+  #waipclock {
+    --standby-schrift: clamp(7px, min(0.85vw, 1.6vh), 28px);
   }
 
   #standby_gefahren {
@@ -1149,7 +1109,6 @@ audio {
   border-radius: 4px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   color: #fff;
-  font-size: 1.3vh;
   font-size: clamp(12px, 1.3vh, 22px);
   font-weight: 600;
   line-height: 1.2;
@@ -1173,7 +1132,6 @@ audio {
 }
 /* Alarmmonitor: Wachennamen etwas größer als im Dashboard (Full-HD 17 px statt 14 px) */
 #waiptableau .leaflet-tooltip.route-label {
-  font-size: 1.6vh;
   font-size: clamp(14px, 1.6vh, 34px);
 }
 /* Alarmmonitor auf 4K ohne Skalierung (karte_skala_setzen(2)): doppelt so groß wie in Full-HD (17 px) */
@@ -1200,8 +1158,6 @@ audio {
   position: absolute;
   bottom: 10px;
   left: 10px;
-  width: 260px;
-  height: 260px;
   width: min(260px, 38%);
   height: min(260px, 38%);
   z-index: 1000;
@@ -1211,8 +1167,6 @@ audio {
 }
 /* 4K ohne Skalierung (client_waip.js, is4K): gleiche Wirkung wie in Full-HD */
 #map.karte-gross #map-inset {
-  width: 520px;
-  height: 520px;
   width: min(520px, 38%);
   height: min(520px, 38%);
   border-width: 4px;
@@ -1222,15 +1176,8 @@ audio {
 /* Wachsen mit der Bildschirmhöhe, damit der Monitor auf 1080p und 4K gleich wirkt
    (feste rem-Werte wirken auf 4K nur halb so groß). Keine Schatten/Verläufe (schwache Hardware). */
 :root {
-  --waip-radius: 0.7vh;
-  --waip-abstand: 1vh;
-}
-
-@supports (width: clamp(1px, 2px, 3px)) {
-  :root {
-    --waip-radius: clamp(0.375rem, 0.7vh, 1rem);
-    --waip-abstand: clamp(0.5rem, 1vh, 1.5rem);
-  }
+  --waip-radius: clamp(0.375rem, 0.7vh, 1rem);
+  --waip-abstand: clamp(0.5rem, 1vh, 1.5rem);
 }
 
 #waiptableau .rounded,
@@ -1270,13 +1217,11 @@ audio {
 /* Alarmmonitor: feste Größe statt textFit (das setzt die Plakette auf die Textgrundlinie, also zu tief):
    Plakette = 60 % der Balkenhöhe (quer 12,5vh, hoch 7vh), höchstens 80 % der Spaltenbreite (1/12) */
 #waiptableau #sondersignal {
-  font-size: 4.84vh;
   font-size: min(4.84vh, 4.3vw);
 }
 
 @media (orientation: portrait) {
   #waiptableau #sondersignal {
-    font-size: 2.7vh;
     font-size: min(2.7vh, 4.3vw);
   }
 }
@@ -1289,10 +1234,7 @@ audio {
 #sondersignal.bi-bell-fill::after {
   content: "";
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   border-radius: 50%;
   border: 0.08em solid #fff;
   opacity: 0;
@@ -1435,20 +1377,14 @@ audio {
 /* am Fenster verankert, damit der Hintergrund auch hinter dem Footer weiterläuft (keine Kante) */
 .start-hg {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
 
 .hg-raster {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1px, transparent 1.6px);
   background-size: 26px 26px;
   /* zu den Rändern hin auslaufen lassen */
@@ -1564,4 +1500,106 @@ audio {
 
 .start-aktion:hover {
   background-color: #383838;
+}
+
+/*** Nur für ältere Browser (z.B. Samsung-Signage mit Tizen 4, Chromium < 79): ohne clamp()/min()/max(),
+     ohne Flex-gap, Prozenthöhen in Flex-Elementen werden nicht aufgelöst. Neuere Browser überspringen
+     diesen Block vollständig. Steht am Dateiende, damit er die Regeln oben überschreibt. ***/
+@supports not (width: clamp(1px, 2px, 3px)) {
+  /* Grundschrift (oben clamp, in einer Variablen würde sie alle Regeln ungültig machen, die sie nutzen) */
+  #waipclock {
+    --standby-schrift: 0.85vw;
+  }
+
+  #wachenname_footer .h4 {
+    font-size: calc(var(--standby-schrift) * 1.1);
+  }
+
+  #standby_ticker {
+    --ticker-schrift: calc(var(--standby-schrift) * 1.7);
+  }
+
+  :root {
+    --waip-radius: 0.7vh;
+    --waip-abstand: 1vh;
+  }
+
+  /* Uhr: Aufteilung über Flex-Anteile statt Prozenthöhen, sonst misst textFit nur eine Textzeile
+     und die Uhr wird winzig */
+  #clock_day {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #time {
+    height: auto;
+    flex: 84 1 0;
+    min-height: 0;
+  }
+
+  #day {
+    height: auto;
+    flex: 16 1 0;
+    min-height: 0;
+  }
+
+  /* Abstand Uhr -> Widgets (oben gap) */
+  #standby_widgets {
+    margin-left: 4%;
+  }
+
+  #standbytimer-text {
+    font-size: 1.7vh;
+  }
+
+  .leaflet-tooltip.route-label {
+    font-size: 1.3vh;
+  }
+
+  #waiptableau .leaflet-tooltip.route-label {
+    font-size: 1.6vh;
+  }
+
+  #map-inset {
+    width: 260px;
+    height: 260px;
+  }
+
+  #map.karte-gross #map-inset {
+    width: 520px;
+    height: 520px;
+  }
+
+  #waiptableau #sondersignal {
+    font-size: 4.84vh;
+  }
+
+  @media (max-aspect-ratio: 1/1) {
+    #waipclock {
+      --standby-schrift: 1.45vh;
+    }
+
+    #standby_widgets {
+      margin-left: 0;
+      margin-top: 3vh;
+    }
+  }
+
+  @media (orientation: portrait) {
+    #waiptableau #sondersignal {
+      font-size: 2.7vh;
+    }
+  }
+}
+
+/* Nur für Browser ohne inset (Chromium < 87, z.B. Samsung-Signage mit Tizen 4–6.5) */
+@supports not (inset: 0) {
+  #sondersignal.bi-bell-fill::after,
+  .start-hg,
+  .hg-raster {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+  }
 }
