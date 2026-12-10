@@ -5,6 +5,30 @@ const reduceAnimation = typeof anim_off !== "undefined" && anim_off === true;
 // für CSS-Animationen (z.B. Ring der Sondersignal-Plakette), die bei anim=off stillstehen sollen
 if (reduceAnimation) document.documentElement.classList.add("anim-aus");
 
+// Nur für ältere Browser (z.B. Samsung-Signage mit Tizen 4–6.5, Chromium 56–85): fehlende Funktionen
+// nachrüsten. Neuere Browser haben sie selbst, dort greift nichts hiervon.
+if (!Element.prototype.replaceChildren) {
+  // erst ab Chromium 86; ohne sie brach die Anzeige von Wetter, Terminen und Ticker ab
+  Element.prototype.replaceChildren = function () {
+    while (this.firstChild) this.removeChild(this.firstChild);
+    for (let i = 0; i < arguments.length; i++) {
+      const kind = arguments[i];
+      this.appendChild(typeof kind === "string" ? document.createTextNode(kind) : kind);
+    }
+  };
+}
+if (!String.prototype.padStart) {
+  // erst ab Chromium 57
+  String.prototype.padStart = function (laenge, fuellung) {
+    const s = String(this);
+    const f = fuellung === undefined ? " " : String(fuellung);
+    if (!f || s.length >= laenge) return s;
+    let vorne = "";
+    while (vorne.length < laenge - s.length) vorne += f;
+    return vorne.slice(0, laenge - s.length) + s;
+  };
+}
+
 /* ############################ */
 /* ####### SEKUNDENTAKT ####### */
 /* ############################ */

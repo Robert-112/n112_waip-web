@@ -278,6 +278,10 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 # Versionsverlauf
 
+## 2.2.4-d (Dezember 2026)
+
+- Alarmmonitor auf älteren Browsern (z.B. Samsung-Displays mit Tizen): Standby-Uhr wieder in voller Größe, Wetter, Termine und Ticker werden wieder angezeigt; neuere Browser sind nicht betroffen
+
 ## 2.2.4-c (Dezember 2026)
 
 - Alarmmonitor: Einsätze verknüpfter (virtueller) Wachen, z.B. eines gemeinsamen KTW, werden auf den Monitoren der zugeordneten echten Wachen wieder angezeigt (seit 2.2 nicht mehr), auch nach dem Neuladen des Monitors; die Einsatzmittel stehen dort bei den alarmierten Einsatzmitteln. Einsatzmittel ohne Alarmierungszeit lösen weiterhin keinen Alarm aus

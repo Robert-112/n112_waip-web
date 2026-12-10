@@ -1501,3 +1501,105 @@ audio {
 .start-aktion:hover {
   background-color: #383838;
 }
+
+/*** Nur für ältere Browser (z.B. Samsung-Signage mit Tizen 4, Chromium < 79): ohne clamp()/min()/max(),
+     ohne Flex-gap, Prozenthöhen in Flex-Elementen werden nicht aufgelöst. Neuere Browser überspringen
+     diesen Block vollständig. Steht am Dateiende, damit er die Regeln oben überschreibt. ***/
+@supports not (width: clamp(1px, 2px, 3px)) {
+  /* Grundschrift (oben clamp, in einer Variablen würde sie alle Regeln ungültig machen, die sie nutzen) */
+  #waipclock {
+    --standby-schrift: 0.85vw;
+  }
+
+  #wachenname_footer .h4 {
+    font-size: calc(var(--standby-schrift) * 1.1);
+  }
+
+  #standby_ticker {
+    --ticker-schrift: calc(var(--standby-schrift) * 1.7);
+  }
+
+  :root {
+    --waip-radius: 0.7vh;
+    --waip-abstand: 1vh;
+  }
+
+  /* Uhr: Aufteilung über Flex-Anteile statt Prozenthöhen, sonst misst textFit nur eine Textzeile
+     und die Uhr wird winzig */
+  #clock_day {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #time {
+    height: auto;
+    flex: 84 1 0;
+    min-height: 0;
+  }
+
+  #day {
+    height: auto;
+    flex: 16 1 0;
+    min-height: 0;
+  }
+
+  /* Abstand Uhr -> Widgets (oben gap) */
+  #standby_widgets {
+    margin-left: 4%;
+  }
+
+  #standbytimer-text {
+    font-size: 1.7vh;
+  }
+
+  .leaflet-tooltip.route-label {
+    font-size: 1.3vh;
+  }
+
+  #waiptableau .leaflet-tooltip.route-label {
+    font-size: 1.6vh;
+  }
+
+  #map-inset {
+    width: 260px;
+    height: 260px;
+  }
+
+  #map.karte-gross #map-inset {
+    width: 520px;
+    height: 520px;
+  }
+
+  #waiptableau #sondersignal {
+    font-size: 4.84vh;
+  }
+
+  @media (max-aspect-ratio: 1/1) {
+    #waipclock {
+      --standby-schrift: 1.45vh;
+    }
+
+    #standby_widgets {
+      margin-left: 0;
+      margin-top: 3vh;
+    }
+  }
+
+  @media (orientation: portrait) {
+    #waiptableau #sondersignal {
+      font-size: 2.7vh;
+    }
+  }
+}
+
+/* Nur für Browser ohne inset (Chromium < 87, z.B. Samsung-Signage mit Tizen 4–6.5) */
+@supports not (inset: 0) {
+  #sondersignal.bi-bell-fill::after,
+  .start-hg,
+  .hg-raster {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+  }
+}
