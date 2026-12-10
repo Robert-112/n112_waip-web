@@ -1121,8 +1121,9 @@ function grad(wert) {
   return typeof wert === "number" ? wert + "°" : "–";
 }
 
+// ohne padStart (erst ab Chromium 57, Samsung-Signage mit Tizen 4 ist älter)
 function zwei(n) {
-  return String(n).padStart(2, "0");
+  return (n < 10 ? "0" : "") + n;
 }
 
 function uhrzeit(date) {
@@ -1146,6 +1147,15 @@ function tag_relativ(date) {
 function veraltet(iso) {
   if (!iso) return true;
   return Date.now() - new Date(iso).getTime() > widgetDaten.max_age * MINUTE_MS;
+}
+
+// Inhalt eines Elements ersetzen. Statt replaceChildren (erst ab Chromium 86): Samsung-Signage
+// (Tizen 4–6.5) hat ältere Engines, dort brach die Anzeige von Wetter, Terminen und Ticker ab.
+function inhalt_setzen(el, kinder) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+  (kinder || []).forEach(function (kind) {
+    el.appendChild(kind);
+  });
 }
 
 function element(tag, klasse, text) {
@@ -1234,7 +1244,7 @@ function wetter_rendern(w) {
   box.querySelector(".standby-wetter-temp").textContent = grad(typeof a.temperatur === "number" ? a.temperatur : h.max);
   // Höchst- und Tiefstwert untereinander: braucht weniger Breite, das Wetter kann dafür größer werden
   const minmax = box.querySelector(".standby-wetter-minmax");
-  minmax.replaceChildren(element("span", null, "↑ " + grad(h.max)), element("span", null, "↓ " + grad(h.min)));
+  inhalt_setzen(minmax, [element("span", null, "↑ " + grad(h.max)), element("span", null, "↓ " + grad(h.min))]);
 
   const tage = box.querySelector(".standby-wetter-tage");
   const kinder = (w.tage || []).slice(0, 2).map(function (t, i) {
@@ -1249,7 +1259,7 @@ function wetter_rendern(w) {
     tag.appendChild(text);
     return tag;
   });
-  tage.replaceChildren.apply(tage, kinder);
+  inhalt_setzen(tage, kinder);
 
   const stand = a.stand ? new Date(a.stand) : w.abgerufen ? new Date(w.abgerufen) : null;
   // Ort (nur wenn er vom Wachennamen unten abweicht), Stand und Quelle in einer kleinen Zeile
@@ -1295,9 +1305,9 @@ function kalender_rendern(k) {
 
   const liste = box.querySelector(".standby-kalender-liste");
   if (gruppen.length === 0) {
-    liste.replaceChildren(element("div", "standby-kalender-leer", "Keine Termine in den nächsten Tagen"));
+    inhalt_setzen(liste, [element("div", "standby-kalender-leer", "Keine Termine in den nächsten Tagen")]);
   } else {
-    liste.replaceChildren.apply(
+    inhalt_setzen(
       liste,
       gruppen.map(function (g) {
         const datum = new Date(g.tag);
@@ -1458,7 +1468,7 @@ function ticker_zeile_rendern(zeile, liste, rot) {
   const satz = element("span", "ticker-satz");
   liste.forEach((m) => satz.appendChild(ticker_meldung_element(m, rot)));
   band.style.animation = "none";
-  band.replaceChildren(satz);
+  inhalt_setzen(band, [satz]);
   const einzeln = satz.getBoundingClientRect().width;
   const zeilen_breite = zeile.clientWidth;
   // unsichtbar (z.B. während eines Einsatzes): beim nächsten Aufruf neu messen
