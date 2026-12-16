@@ -1293,7 +1293,8 @@ function kalender_rendern(k) {
   }
   const jetzt = new Date();
   const heute = tages_start(jetzt, 0);
-  const termine = (k.termine || []).filter((t) => termin_laeuft_noch(t, jetzt.getTime())).slice(0, 4);
+  // die Anzahl begrenzt der Server (WIDGET_ICAL_MAX)
+  const termine = (k.termine || []).filter((t) => termin_laeuft_noch(t, jetzt.getTime()));
 
   // nach Tagen gruppieren (laufende mehrtägige Termine erscheinen unter "Heute")
   const gruppen = [];
@@ -1319,7 +1320,7 @@ function kalender_rendern(k) {
 
   const liste = box.querySelector(".standby-kalender-liste");
   if (gruppen.length === 0) {
-    liste.replaceChildren(element("div", "standby-kalender-leer", "Keine Termine in den nächsten Tagen"));
+    liste.replaceChildren(element("div", "standby-kalender-leer", "Keine anstehenden Termine"));
   } else {
     liste.replaceChildren.apply(
       liste,

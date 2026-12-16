@@ -108,7 +108,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
     - das aktuelle Wetter mit Höchst- und Tiefstwert sowie die Vorhersage für die nächsten zwei Tage (die Wetteranzeige wird so groß, wie es der Platz erlaubt)
     - amtliche Unwetterwarnungen des Deutschen Wetterdienstes
     - die Waldbrandgefahrenstufe (ab einer einstellbaren Stufe)
-    - die nächsten Termine aus einem Kalender (iCal/ICS), z.B. Dienstabende
+    - die nächsten Termine aus einem Kalender (iCal/ICS), z.B. Dienstabende (höchstens 4 aus den nächsten 30 Tagen, für alle Monitore einstellbar)
     - ein Ticker mit aktuellen Meldungen am unteren Rand, wichtige Meldungen in einer eigenen roten Zeile (nur angemeldete Monitore, nie im Einsatz)
 - alle Daten holt ausschließlich der Server, die Alarmmonitore selbst benötigen keinen Zugriff auf das Internet
 - die Wetterdaten stammen vom Deutschen Wetterdienst und werden über einen selbst betriebenen [Bright Sky](https://brightsky.dev/)-Dienst abgerufen
@@ -277,6 +277,11 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 ---
 
 # Versionsverlauf
+
+## 2.2.4-e (Dezember 2026)
+
+- Standby-Termine: gesucht wird jetzt in den nächsten 30 statt 3 Tagen, angezeigt werden weiterhin höchstens die nächsten 4 Termine. Dafür in der `.env` des Kalender-Dienstes `TERMINE_TAGE=30` setzen und `docker compose up -d` ausführen
+- `WIDGET_ICAL_MAX` (höchstens x Termine im Standby) wirkt jetzt auch für Werte über 4
 
 ## 2.2.4-d (Dezember 2026)
 
