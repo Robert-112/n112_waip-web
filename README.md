@@ -282,6 +282,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 - Standby-Termine: gesucht wird jetzt in den nächsten 30 statt 3 Tagen, angezeigt werden weiterhin höchstens die nächsten 4 Termine. Dafür in der `.env` des Kalender-Dienstes `TERMINE_TAGE=30` setzen und `docker compose up -d` ausführen
 - `WIDGET_ICAL_MAX` (höchstens x Termine im Standby) wirkt jetzt auch für Werte über 4
+- Fußzeile: kleine Kachel mit farbigem Akzent als Kennzeichnung der Server-Instanz, z.B. grün für `(intern)` und blau für `(öffentlich)`; neue Einstellung `APP_INFO_FARBE` in der `.env` (`success` = grün, `info` = blau), ohne Angabe bleibt die Fußzeile wie bisher
 
 ## 2.2.4-d (Dezember 2026)
 

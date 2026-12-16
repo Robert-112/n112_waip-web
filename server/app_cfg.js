@@ -63,6 +63,8 @@ app_cfg.public = {
   url: process.env.PUBLIC_URL || "https://waip.nix.nix",
   app_name: process.env.APP_NAME || "Wachalarm IP-Web",
   app_info: process.env.APP_INFO ?? "(Development Version)",
+  // Kennfarbe der Instanz in der Fußzeile (Bootstrap-Farbname, z.B. success/info), leer oder unbekannt = keine
+  app_info_farbe: ["success", "info", "warning", "danger", "primary", "secondary", "light"].includes(process.env.APP_INFO_FARBE) ? process.env.APP_INFO_FARBE : "",
   company: process.env.COMPANY || "Netzwerk 112",
   // "tile" fuer Tile-Server, "wms" fuer WMS-Server (Backup: Tile-Server)
   map_service: {

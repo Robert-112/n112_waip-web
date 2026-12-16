@@ -451,7 +451,8 @@ function do_on_Inactive() {
   if (!_ui_active) return; // bereits inaktiv – kein erneuter Reflow
   _ui_active = false;
   $(".navbar").fadeOut("slow");
-  $(".footer").fadeOut("slow");
+  // Fußzeile sofort weg: der Inhalt wächst gleich in ihren Bereich, beim Verblassen läge sie kurz darüber
+  $(".footer").stop(true, true).hide();
   $(".fullheight").css({
     height: "calc(" + VOLLE_HOEHE + " - 3rem)",
     cursor: "none",
