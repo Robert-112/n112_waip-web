@@ -281,26 +281,26 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 ## 2.2.4-e (Dezember 2026)
 
-- Ticker: Meldungen nur für den Rettungsdienst, gekennzeichnet im Kalender mit der Kategorie `Rettungsdienst` oder `#RD` im Titel. Sie erscheinen auf Rettungswachen (Nummer xx90xx, Ausnahmen in der Wachenverwaltung einstellbar) sowie mit dem Zusatz „RD“ auf Kreis- und Leitstellen-Monitoren
-- Ticker: bis zu 4 Kalender je Leitstelle und Kreis, jeweils mit Anzeigename (steht im Ticker vor der Meldung, z.B. „Lagedienst“), Zielgruppe (alle / nur Rettungsdienst) und interner Notiz; bestehende Einträge werden übernommen
-- dafür zuerst den Kalender-Dienst auf Version 1.1.0 aktualisieren (`docker compose up -d --build`), danach den Wachalarm; sonst steht `#RD` vorübergehend als Text im Ticker
-- Standby-Termine: gesucht wird jetzt in den nächsten 30 statt 3 Tagen, angezeigt werden weiterhin höchstens die nächsten 4 Termine. Dafür in der `.env` des Kalender-Dienstes `TERMINE_TAGE=30` setzen und `docker compose up -d` ausführen
-- `WIDGET_ICAL_MAX` (höchstens x Termine im Standby) wirkt jetzt auch für Werte über 4
-- Fußzeile: kleine Kachel mit farbigem Akzent als Kennzeichnung der Server-Instanz, z.B. grün für `(intern)` und blau für `(öffentlich)`; neue Einstellung `APP_INFO_FARBE` in der `.env` (`success` = grün, `info` = blau), ohne Angabe bleibt die Fußzeile wie bisher
+- Ticker: Meldungen nur für den Rettungsdienst (Kategorie `Rettungsdienst` oder `#RD` im Titel)
+- Ticker: mehrere Kalender je Leitstelle und Kreis, mit eigenem Anzeigenamen
+- Standby-Termine aus den nächsten 30 statt 3 Tagen
+- Fußzeile: Kennfarbe für die Server-Instanz (`APP_INFO_FARBE`)
+
+> Hinweis zum Update: zuerst den Kalender-Dienst auf Version 1.1.0 aktualisieren und dort `TERMINE_TAGE=30` setzen.
 
 ## 2.2.4-d (Dezember 2026)
 
-- Alarmmonitor auf älteren Browsern (z.B. Samsung-Displays mit Tizen): Standby-Uhr wieder in voller Größe, Wetter, Termine und Ticker werden wieder angezeigt; neuere Browser sind nicht betroffen
-- Sicherheitsupdates der Abhängigkeiten (Socket.IO/engine.io, ws), ohne funktionale Änderungen
+- Standby-Anzeige auf älteren Browsern (z.B. Samsung-Displays) wieder vollständig
+- Sicherheitsupdates der Abhängigkeiten
 
 ## 2.2.4-c (Dezember 2026)
 
-- Alarmmonitor: Einsätze verknüpfter (virtueller) Wachen, z.B. eines gemeinsamen KTW, werden auf den Monitoren der zugeordneten echten Wachen wieder angezeigt (seit 2.2 nicht mehr), auch nach dem Neuladen des Monitors; die Einsatzmittel stehen dort bei den alarmierten Einsatzmitteln. Einsatzmittel ohne Alarmierungszeit lösen weiterhin keinen Alarm aus
-- neue Seite `Verknüpfte Wachen` (nur Administratoren): Übersicht je virtueller Wache, Auswahl aus den Wachen-Stammdaten, Hinweise auf Schreibweise und unbekannte Wachen, Erklärung zu Wirkung und Berechtigungen; der Typ „Wachen-Alias“ ist dafür aus den Ersetzungen entfallen
+- Einsätze verknüpfter (virtueller) Wachen erscheinen wieder auf den Monitoren der echten Wachen
+- neue Seite `Verknüpfte Wachen` für Administratoren
 
 ## 2.2.4-b (Dezember 2026)
 
-- Alarmmonitor: die Bemerkungszeile wird wieder in passender Schriftgröße über mehrere Zeilen umbrochen, auch wenn das Einsatzleitsystem geschützte Leerzeichen liefert (bisher eine einzige, sehr kleine Zeile); gilt auch für die Besonderheiten im Dashboard
+- Alarmmonitor: lange Bemerkungen werden wieder lesbar umbrochen
 
 ## 2.2.4 (Dezember 2026)
 
