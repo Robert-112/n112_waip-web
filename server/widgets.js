@@ -371,7 +371,7 @@ module.exports = (io, sql, app_cfg, logger) => {
     const start = Date.now();
     try {
       const daten = await cache_holen(cache_status, "status", 60 * 1000, () => kalender_dienst("/status"));
-      return { aktiv: true, ok: true, dauer_ms: Date.now() - start, version: daten.version, domains: daten.domains || [], intervall_min: daten.intervall_min };
+      return { aktiv: true, ok: true, dauer_ms: Date.now() - start, version: daten.version, domains: daten.domains || [], intervall_min: daten.intervall_min, rd: daten.rd === true };
     } catch (error) {
       return { aktiv: true, ok: false, fehler: error.message, domains: [] };
     }
@@ -391,23 +391,30 @@ module.exports = (io, sql, app_cfg, logger) => {
       return { termine: daten.termine || [], abgerufen: daten.abgerufen || null };
     });
 
-  // Ticker eines Monitors: Leitstelle und Kreis der aufgerufenen Nummer plus eigener Ticker des Benutzers
+  // Ticker eines Monitors: Kalender der Leitstelle und des Kreises der aufgerufenen Nummer plus eigener Ticker des Benutzers.
+  // rd: "ja"/"uebersicht" = auch Meldungen nur für den Rettungsdienst (Übersicht: gekennzeichnet), "nein" = ohne.
   // Nur für angemeldete Monitore: die Meldungen sind intern (Monitore ohne Anmeldung zeigen keinen Ticker)
   const ticker_quellen_fuer = (socket, einstellungen) => {
-    if (!socket.data.user || !socket.data.user.id) return [];
-    const quellen = sql.db_ticker_quellen_fuer_nr(socket.data.wachen_nr).map((q) => ({ url: q.url, name: q.name }));
-    if (einstellungen.ticker_url) quellen.push({ url: einstellungen.ticker_url, name: "" });
-    return quellen;
+    if (!socket.data.user || !socket.data.user.id) return { rd: "nein", liste: [] };
+    const rd = sql.db_ticker_rettungsdienst(socket.data.wachen_nr);
+    const liste = sql
+      .db_ticker_quellen_fuer_nr(socket.data.wachen_nr)
+      .filter((q) => !q.nur_rettungsdienst || rd !== "nein")
+      .map((q) => ({ url: q.url, name: q.name, nur_rd: q.nur_rettungsdienst }));
+    if (einstellungen.ticker_url) liste.push({ url: einstellungen.ticker_url, name: "", nur_rd: false });
+    return { rd, liste };
   };
-  const ticker_schluessel = (quellen) => hash(quellen.map((q) => q.url));
+  const ticker_schluessel = (quellen) => hash([quellen.rd, ...quellen.liste.map((q) => [q.url, q.name, q.nur_rd])]);
 
   const cache_ticker = erstelle_cache();
   const ticker_laden = (quellen) =>
     cache_holen(cache_ticker, ticker_schluessel(quellen), TTL_TICKER, async () => {
-      const daten = await kalender_dienst("/ticker", { quellen: quellen.map((q, i) => ({ url: q.url, ebene: String(i) })) });
+      const daten = await kalender_dienst("/ticker", { quellen: quellen.liste.map((q, i) => ({ url: q.url, ebene: String(i) })), rd: quellen.rd !== "nein" });
       const meldungen = (daten.meldungen || []).map((m) => {
-        const quelle = quellen[Number(m.ebene)];
-        return { text: m.text, stufe: m.stufe, start: m.start, ende: m.ende, quelle: cfg.ticker_quelle && quelle ? quelle.name : "" };
+        const quelle = quellen.liste[Number(m.ebene)];
+        // Herkunft vor der Meldung, auf Übersichts-Monitoren mit Kennzeichen, z.B. "Lagedienst · RD"
+        const herkunft = [cfg.ticker_quelle && quelle ? quelle.name : "", quellen.rd === "uebersicht" && (m.rd || (quelle && quelle.nur_rd)) ? "RD" : ""];
+        return { text: m.text, stufe: m.stufe, start: m.start, ende: m.ende, quelle: herkunft.filter(Boolean).join(" · ") };
       });
       return { meldungen, erstellt: daten.erstellt || new Date().toISOString() };
     });
@@ -422,12 +429,12 @@ module.exports = (io, sql, app_cfg, logger) => {
     const status = {};
     ergebnisse.forEach((r, i) => {
       if (r.status === "rejected") {
-        status[liste[i].nr] = { ok: false, code: r.reason.code || "abruf" };
+        status[liste[i].id] = { ok: false, code: r.reason.code || "abruf" };
         return;
       }
       const q = (r.value.quellen || [])[0] || {};
       const meldungen = r.value.meldungen || [];
-      status[liste[i].nr] = q.ok
+      status[liste[i].id] = q.ok
         ? {
             ok: true,
             laufend: meldungen.filter((m) => new Date(m.start).getTime() <= jetzt && new Date(m.ende).getTime() > jetzt).length,
@@ -563,7 +570,7 @@ module.exports = (io, sql, app_cfg, logger) => {
     if (einstellungen.wetter && wetter_aktiv) {
       ort = sql.db_wetter_ort_ermitteln(socket.data.wachen_nr);
     }
-    const ticker_quellen = kalender_aktiv ? ticker_quellen_fuer(socket, einstellungen) : [];
+    const ticker_quellen = kalender_aktiv ? ticker_quellen_fuer(socket, einstellungen) : { rd: "nein", liste: [] };
     return {
       wetter: Boolean(einstellungen.wetter && wetter_aktiv && ort),
       // Waldbrandgefahr gehört zum Schalter "Wetter und amtliche Unwetterwarnungen"
@@ -571,7 +578,7 @@ module.exports = (io, sql, app_cfg, logger) => {
       kalender: Boolean(kalender_aktiv && einstellungen.kalender && einstellungen.ical_url),
       ical_url: einstellungen.ical_url,
       // Ticker: Leitstelle/Kreis (Admin-Seite "Ticker-Quellen") und eigener Ticker-Kalender des Benutzers
-      ticker: ticker_quellen.length > 0,
+      ticker: ticker_quellen.liste.length > 0,
       ticker_quellen: ticker_quellen,
       ort: ort,
     };
@@ -768,7 +775,7 @@ module.exports = (io, sql, app_cfg, logger) => {
     setInterval(ticker_pruefen, TICKER_TAKT);
   }
 
-  // Ticker-Quellen auf der Admin-Seite geändert: alle Monitore neu einrichten (Quellen hängen an der Nummer)
+  // Ticker-Quellen oder Rettungswachen in der Administration geändert: alle Monitore neu einrichten (hängen an der Nummer)
   const ticker_quellen_geaendert = () => {
     cache_ticker.clear();
     for (const s of monitore.values()) {

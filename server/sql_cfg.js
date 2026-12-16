@@ -103,7 +103,8 @@ module.exports = (bcrypt, app_cfg) => {
         name_erweiterung TEXT,          -- neu (Version 2.0.4)
         wgs84_x REAL,                   -- vorher: wgs84_x TEXT,
         wgs84_y REAL,                   -- vorher: wgs84_y TEXT
-        aktiv INTEGER DEFAULT 1         -- neu: 1 = aktiv, 0 = inaktiv
+        aktiv INTEGER DEFAULT 1,        -- neu: 1 = aktiv, 0 = inaktiv
+        rettungswache INTEGER           -- neu (Version 2.2.4-e): NULL = nach Nummer (xx90xx), 1 = ja, 0 = nein
       );
       
       -- Tabelle für Historie
@@ -245,6 +246,15 @@ module.exports = (bcrypt, app_cfg) => {
       // Spalte existiert bereits, kein Handlungsbedarf
     }
 
+    // Migration (Version 2.2.4-e): Rettungswache ja/nein für Ticker-Meldungen des Rettungsdienstes.
+    // Bestehende Wachen bleiben NULL = automatisch nach der Wachennummer (xx90xx).
+    try {
+      db.exec("ALTER TABLE waip_wachen ADD COLUMN rettungswache INTEGER");
+      console.log("START - Migration: Spalte 'rettungswache' zur Tabelle waip_wachen hinzugefügt.");
+    } catch (e) {
+      // Spalte existiert bereits, kein Handlungsbedarf
+    }
+
     // Migration: Spalte 'description' zu waip_user hinzufügen (falls noch nicht vorhanden)
     try {
       db.exec("ALTER TABLE waip_user ADD COLUMN description TEXT");
@@ -347,14 +357,36 @@ module.exports = (bcrypt, app_cfg) => {
   // Ticker-Kalender der Leitstellen und Kreise für den Standby (neu in Version 2.2, für neue und bestehende
   // Datenbanken). nr = 1-stellig Leitstelle, 2-stellig Kreis (wie nr_leitstelle/nr_kreis in waip_wachen).
   // Die Meldungen selbst stehen im Kalender (SOGo/Nextcloud), hier nur dessen Adresse.
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS waip_ticker_quellen (
-      nr TEXT NOT NULL PRIMARY KEY,
+  // Ab Version 2.2.4-e mehrere Kalender je Nummer: name = Anzeigename vor den Meldungen (leer = Name der
+  // Leitstelle bzw. des Kreises), notiz = nur für die Admin-Seite, nur_rettungsdienst = ganzer Kalender nur für den RD.
+  const ticker_quellen_anlegen = (tabelle) => `
+    CREATE TABLE IF NOT EXISTS ${tabelle} (
+      id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT UNIQUE,
+      nr TEXT NOT NULL,
       url TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      notiz TEXT NOT NULL DEFAULT '',
+      nur_rettungsdienst INTEGER NOT NULL DEFAULT 0,
       geaendert_von TEXT,
       geaendert_am TEXT
     );
-  `);
+  `;
+  // Migration: bis 2.2.4-d war nr der Primärschlüssel (ein Kalender je Nummer). Das lässt sich in SQLite nur durch
+  // Neuanlegen der Tabelle ändern; in einer Transaktion, damit bei einem Abbruch die alte Tabelle erhalten bleibt.
+  const ticker_spalten = db.prepare("PRAGMA table_info(waip_ticker_quellen)").all().map((s) => s.name);
+  if (ticker_spalten.length > 0 && !ticker_spalten.includes("id")) {
+    const uebernommen = db.transaction(() => {
+      db.exec("DROP TABLE IF EXISTS waip_ticker_quellen_neu;");
+      db.exec(ticker_quellen_anlegen("waip_ticker_quellen_neu"));
+      const anzahl = db
+        .prepare("INSERT INTO waip_ticker_quellen_neu (nr, url, geaendert_von, geaendert_am) SELECT nr, url, geaendert_von, geaendert_am FROM waip_ticker_quellen ORDER BY nr")
+        .run().changes;
+      db.exec("DROP TABLE waip_ticker_quellen; ALTER TABLE waip_ticker_quellen_neu RENAME TO waip_ticker_quellen;");
+      return anzahl;
+    })();
+    console.log(`START - Migration: Tabelle waip_ticker_quellen auf mehrere Kalender je Nummer umgestellt (${uebernommen} übernommen).`);
+  }
+  db.exec(ticker_quellen_anlegen("waip_ticker_quellen"));
 
   // Zusatzrollen der Benutzer (neu in Version 2.2), unabhängig von den Wachen-Rechten in "permissions",
   // kommagetrennt: "datenpflege", "wachenadmin" (ab 2.2.4). Für neue und bestehende Datenbanken.

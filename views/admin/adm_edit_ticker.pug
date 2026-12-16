@@ -19,6 +19,12 @@ block content
               p.card-text.text-body-secondary.mb-0
                 | Die Meldungen werden im Kalender (z.B. SOGo, Nextcloud) gepflegt, hier steht nur dessen Adresse. Wer schreiben darf, regelt die Freigabe des Kalenders.
                 | Rot: Priorität „hoch“, „!!“ vor dem Titel oder Schlagwörter wie „dringend“; gelb: Priorität „normal“, „!“ vor dem Titel oder „wichtig“.
+              p.card-text.text-body-secondary.mt-2.mb-0
+                | Nur für den Rettungsdienst: Kategorie „Rettungsdienst“ oder „#RD“ im Titel, oder hier den ganzen Kalender auf „nur Rettungsdienst“ stellen.
+                | Solche Meldungen erscheinen nur auf Rettungswachen sowie auf Kreis- und Leitstellen-Monitoren.
+              if herkunft_anzeigen
+                p.card-text.text-body-secondary.mt-2.mb-0
+                  | Der hier eingetragene #[strong Anzeigename] steht im Ticker vor jeder Meldung des Kalenders, z.B. „Lagedienst“.
         .col-12.col-lg-4
           .card.border-0.h-100
             .card-body
@@ -42,6 +48,9 @@ block content
                 | Erlaubte Kalender-Server, Proxy, Abrufintervall und Schlagwörter stehen in der
                 code.mx-1 .env
                 | des Kalender-Dienstes.
+              p#dienst_alt.small.text-warning.mt-2.mb-0.d-none
+                i.bi.bi-exclamation-triangle-fill.me-1(aria-hidden='true')
+                | Der Kalender-Dienst ist älter als Version 1.1.0 und erkennt „#RD“ und die Kategorie „Rettungsdienst“ noch nicht.
 
       if quellen.length === 0
         p.text-body-secondary Es sind keine aktiven Wachen mit Leitstelle oder Kreis angelegt.
@@ -51,9 +60,10 @@ block content
             table.table.table-hover.align-middle.mb-0
               thead
                 tr
-                  th(scope='col') Leitstelle / Kreis
+                  th(scope='col') Leitstelle / Kreis / Kalender
                   th.text-end(scope='col', style='width: 70px') Nr.
-                  th(scope='col') Ticker-Kalender
+                  th(scope='col') Zielgruppe
+                  th(scope='col') Server
                   th(scope='col') Status
                   th(scope='col') Zuletzt geändert
                   th.text-end(scope='col', style='width: 110px')
@@ -61,29 +71,42 @@ block content
               tbody
                 each q in quellen
                   - const leitstelle = String(q.nr).length === 1
-                  - let host = ''
-                  - try { host = q.url ? new URL(q.url).hostname : '' } catch (e) { host = 'eingetragen' }
+                  - const voll = q.kalender.length >= max_kalender
                   tr(class=leitstelle ? 'table-active' : null)
                     td(class=leitstelle ? 'fw-semibold' : 'ps-4')= q.name
                     td.text-end.font-monospace.text-body-secondary= q.nr
-                    td
-                      if q.url
-                        i.bi.bi-calendar-check.me-2.text-body-secondary(aria-hidden='true')
-                        span= host
-                      else
-                        span.text-body-secondary –
-                    td.small(data-status=q.url ? q.nr : null)
-                      if q.url
-                        span.text-body-secondary wird geprüft …
-                    td.small.text-body-secondary
-                      if q.geaendert_von
-                        | #{new Date(q.geaendert_am).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' })} · #{q.geaendert_von}
+                    td.small.text-body-secondary(colspan='4')= q.kalender.length ? '' : 'kein Kalender'
                     td.text-end.text-nowrap
-                      if q.url
-                        button.btn.btn-sm.btn-link.text-body-secondary.ticker-test(type='button', data-nr=q.nr, data-name=q.name, title='Aktuelle Meldungen abrufen', aria-label='Meldungen von ' + q.name + ' abrufen')
+                      button.btn.btn-sm.btn-link.text-body(type='button', data-neu=q.nr, data-ebene=q.name, disabled=!kalender_aktiv || voll, title=voll ? `höchstens ${max_kalender} Kalender` : 'Kalender hinzufügen', aria-label='Ticker-Kalender für ' + q.name + ' hinzufügen')
+                        i.bi.bi-plus-lg(aria-hidden='true')
+                  each k in q.kalender
+                    - let host = ''
+                    - try { host = new URL(k.url).hostname } catch (e) { host = 'eingetragen' }
+                    tr
+                      td(class=leitstelle ? 'ps-4' : 'ps-5')
+                        .d-flex.gap-2
+                          i.bi.bi-calendar-check.text-body-secondary(aria-hidden='true')
+                          div
+                            div= k.name || q.name
+                            if k.notiz
+                              .small.text-body-secondary= k.notiz
+                      td
+                      td
+                        if k.nur_rettungsdienst
+                          span.badge.text-bg-info nur Rettungsdienst
+                        else
+                          span.text-body-secondary alle
+                      td= host
+                      td.small(data-status=k.id)
+                        span.text-body-secondary wird geprüft …
+                      td.small.text-body-secondary
+                        if k.geaendert_von
+                          | #{new Date(k.geaendert_am).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' })} · #{k.geaendert_von}
+                      td.text-end.text-nowrap
+                        button.btn.btn-sm.btn-link.text-body-secondary.ticker-test(type='button', data-id=k.id, data-name=k.name || q.name, title='Aktuelle Meldungen abrufen', aria-label='Meldungen von ' + (k.name || q.name) + ' abrufen')
                           i.bi.bi-eye(aria-hidden='true')
-                      button.btn.btn-sm.btn-link.text-body(type='button', data-quelle=q.nr, data-name=q.name, data-url=q.url || '', disabled=!kalender_aktiv, title='Ticker-Kalender bearbeiten', aria-label='Ticker-Kalender für ' + q.name + ' bearbeiten')
-                        i.bi.bi-pencil(aria-hidden='true')
+                        button.btn.btn-sm.btn-link.text-body(type='button', data-bearbeiten=k.id, disabled=!kalender_aktiv, title='Ticker-Kalender bearbeiten', aria-label='Ticker-Kalender ' + (k.name || q.name) + ' bearbeiten')
+                          i.bi.bi-pencil(aria-hidden='true')
 
   #quelleModal.modal.fade(tabindex='-1', aria-labelledby='quelleTitel', aria-hidden='true')
     .modal-dialog.modal-dialog-centered.modal-lg
@@ -95,12 +118,43 @@ block content
           form#quelleForm(action='/adm_edit_ticker/speichern', method='post')
             input(type='hidden', name='_csrf', value=csrf_token)
             input#quelle_nr(type='hidden', name='nr')
-            label.form-label(for='quelle_url') Kalender-Adresse (iCal/ICS)
-            input#quelle_url.form-control(type='url', name='url', maxlength='2000', placeholder='https://…', aria-describedby='quelle_hilfe')
-            #quelle_hilfe.form-text
-              | SOGo: Kalender-Adresse aus „Links zu diesem Kalender“, Nextcloud: öffentlicher Freigabelink. Beim Speichern wird der Kalender probeweise geladen.
+            input#quelle_id(type='hidden', name='id')
+            .row.g-3
+              .col-12
+                label.form-label(for='quelle_url') Kalender-Adresse (iCal/ICS)
+                input#quelle_url.form-control(type='url', name='url', maxlength='2000', required, placeholder='https://…', aria-describedby='quelle_hilfe')
+                #quelle_hilfe.form-text
+                  | SOGo: Kalender-Adresse aus „Links zu diesem Kalender“, Nextcloud: öffentlicher Freigabelink. Beim Speichern wird der Kalender probeweise geladen.
+              .col-md-6
+                label.form-label(for='quelle_name') Anzeigename im Ticker
+                input#quelle_name.form-control(type='text', name='name', maxlength='30', aria-describedby='quelle_name_hilfe')
+                #quelle_name_hilfe.form-text
+                  if herkunft_anzeigen
+                    | Dieser Text steht im Ticker vor jeder Meldung aus diesem Kalender. Leer = Name der Leitstelle bzw. des Kreises.
+                  else
+                    | Die Herkunft wird im Ticker derzeit nicht angezeigt (WIDGET_TICKER_QUELLE=false), der Name erscheint nur auf dieser Seite.
+              .col-md-6
+                label.form-label(for='quelle_zielgruppe') Zielgruppe
+                select#quelle_zielgruppe.form-select(name='zielgruppe', aria-describedby='quelle_zielgruppe_hilfe')
+                  option(value='alle') alle Wachen
+                  option(value='rettungsdienst') nur Rettungsdienst
+                #quelle_zielgruppe_hilfe.form-text
+                  | Gilt für den ganzen Kalender. Bei „alle Wachen“ lassen sich einzelne Termine mit der Kategorie „Rettungsdienst“ oder „#RD“ im Titel kennzeichnen.
+              if herkunft_anzeigen
+                .col-12
+                  .form-label So steht es im Ticker
+                  .border.border-secondary.rounded.px-3.py-2.bg-black.text-truncate
+                    span#quelle_vorschau.ticker-quelle
+                    span.ticker-text Beispiel einer Meldung
+              .col-12
+                label.form-label(for='quelle_notiz') Notiz
+                input#quelle_notiz.form-control(type='text', name='notiz', maxlength='200', aria-describedby='quelle_notiz_hilfe')
+                #quelle_notiz_hilfe.form-text Nur auf dieser Seite sichtbar, z.B. wer den Kalender pflegt und wer Ansprechpartner ist.
+          form#quelleLoeschen(action='/adm_edit_ticker/loeschen', method='post')
+            input(type='hidden', name='_csrf', value=csrf_token)
+            input#quelle_loeschen_id(type='hidden', name='id')
         .modal-footer
-          button#quelle_entfernen.btn.btn-outline-danger.me-auto(type='button')
+          button#quelle_entfernen.btn.btn-outline-danger.me-auto(type='submit', form='quelleLoeschen')
             i.bi.bi-trash.me-1(aria-hidden='true')
             | Entfernen
           button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Abbrechen
@@ -120,7 +174,7 @@ block content
         .modal-footer
           button.btn.btn-secondary(type='button', data-bs-dismiss='modal') Schließen
 
-  script#ticker_daten(type='application/json')!= JSON.stringify({ csrf: csrf_token, aktiv: kalender_aktiv }).replace(/</g, '\\u003c')
+  script#ticker_daten(type='application/json')!= JSON.stringify({ csrf: csrf_token, aktiv: kalender_aktiv, quellen: quellen }).replace(/</g, '\\u003c')
   script.
     (function () {
       const daten = JSON.parse(document.getElementById("ticker_daten").textContent);
@@ -160,12 +214,12 @@ block content
 
       const zeit = (iso) => new Date(iso).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-      async function testen(nr, name) {
+      async function testen(id, name) {
         bootstrap.Modal.getOrCreateInstance(karte).show();
         titel.textContent = "Test: " + name + " …";
         inhalt.replaceChildren(eintrag("wird abgerufen …"));
         try {
-          const r = await anfrage({ nr: nr });
+          const r = await anfrage({ id: id });
           titel.textContent = "Test: " + name + " · " + r.meldungen.length + (r.meldungen.length === 1 ? " Meldung" : " Meldungen") + " (jetzt und in den nächsten Stunden)";
           const jetzt = Date.now();
           const zeilen = r.meldungen.map(function (m) {
@@ -174,7 +228,9 @@ block content
             zeile.className = "d-flex flex-wrap align-items-center gap-2";
             const badge = eintrag(s[0], "badge " + s[1]);
             const laeuft = new Date(m.start).getTime() <= jetzt;
-            zeile.append(badge, eintrag(m.text, "text-body"), eintrag((laeuft ? "läuft bis " : "ab " + zeit(m.start) + " bis ") + zeit(m.ende), "small"));
+            zeile.append(badge);
+            if (m.rd) zeile.append(eintrag("RD", "badge text-bg-info"));
+            zeile.append(eintrag(m.text, "text-body"), eintrag((laeuft ? "läuft bis " : "ab " + zeit(m.start) + " bis ") + zeit(m.ende), "small"));
             return zeile;
           });
           if (zeilen.length === 0) zeilen.push(eintrag("Derzeit keine Meldungen."));
@@ -195,6 +251,7 @@ block content
             status.className = "badge align-self-center " + (d.ok ? "text-bg-success" : "text-bg-danger");
             status.textContent = d.ok ? "erreichbar (" + d.dauer_ms + " ms" + (d.version ? ", Version " + d.version : "") + ")" : "nicht erreichbar";
             if (!d.ok) status.title = d.fehler || "";
+            document.getElementById("dienst_alt").classList.toggle("d-none", !d.ok || d.rd);
             domains.textContent = (d.domains || []).join(", ") || "keine";
           })
           .catch(function () {
@@ -242,26 +299,45 @@ block content
           });
       }
 
-      // Bearbeiten im Dialog
+      // Anlegen und Bearbeiten im Dialog
       const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("quelleModal"));
-      const url_feld = document.getElementById("quelle_url");
-      document.querySelectorAll("[data-quelle]").forEach(function (btn) {
+      const feld = (name) => document.getElementById("quelle_" + name);
+      let ebene_name = "";
+      const vorschau = () => {
+        if (feld("vorschau")) feld("vorschau").textContent = feld("name").value.trim() || ebene_name;
+      };
+      feld("name").addEventListener("input", vorschau);
+
+      function oeffnen(ebene, k) {
+        ebene_name = ebene.name;
+        document.getElementById("quelleTitel").textContent = (k ? "Ticker-Kalender" : "Neuer Ticker-Kalender") + " · " + ebene.name + " (" + ebene.nr + ")";
+        feld("nr").value = ebene.nr;
+        feld("id").value = feld("loeschen_id").value = k ? k.id : "";
+        feld("url").value = k ? k.url : "";
+        feld("name").value = k ? k.name : "";
+        feld("name").placeholder = ebene.name;
+        feld("notiz").value = k ? k.notiz : "";
+        feld("zielgruppe").value = k && k.nur_rettungsdienst ? "rettungsdienst" : "alle";
+        feld("entfernen").classList.toggle("d-none", !k);
+        vorschau();
+        modal.show();
+      }
+      document.querySelectorAll("[data-neu]").forEach(function (btn) {
+        btn.addEventListener("click", () => oeffnen(daten.quellen.find((q) => String(q.nr) === btn.dataset.neu), null));
+      });
+      document.querySelectorAll("[data-bearbeiten]").forEach(function (btn) {
         btn.addEventListener("click", function () {
-          document.getElementById("quelleTitel").textContent = "Ticker-Kalender · " + btn.dataset.name;
-          document.getElementById("quelle_nr").value = btn.dataset.quelle;
-          url_feld.value = btn.dataset.url;
-          document.getElementById("quelle_entfernen").classList.toggle("d-none", !btn.dataset.url);
-          modal.show();
+          const id = Number(btn.dataset.bearbeiten);
+          const ebene = daten.quellen.find((q) => q.kalender.some((k) => k.id === id));
+          oeffnen(ebene, ebene.kalender.find((k) => k.id === id));
         });
       });
-      document.getElementById("quelleModal").addEventListener("shown.bs.modal", () => url_feld.focus());
-      document.getElementById("quelle_entfernen").addEventListener("click", function () {
-        if (!confirm("Ticker-Kalender entfernen? Die Monitore zeigen dann keine Meldungen mehr aus dieser Quelle.")) return;
-        url_feld.value = "";
-        document.getElementById("quelleForm").submit();
+      document.getElementById("quelleModal").addEventListener("shown.bs.modal", () => feld("url").focus());
+      document.getElementById("quelleLoeschen").addEventListener("submit", function (ev) {
+        if (!confirm("Ticker-Kalender entfernen? Die Monitore zeigen dann keine Meldungen mehr aus diesem Kalender.")) ev.preventDefault();
       });
 
       document.querySelectorAll(".ticker-test").forEach(function (btn) {
-        btn.addEventListener("click", function () { testen(btn.dataset.nr, btn.dataset.name); });
+        btn.addEventListener("click", function () { testen(btn.dataset.id, btn.dataset.name); });
       });
     })();

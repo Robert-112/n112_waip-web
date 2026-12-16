@@ -2852,6 +2852,9 @@ module.exports = (db, app_cfg) => {
     });
   };
 
+  // Schalter "Rettungswache" aus dem Formular: "1" = ja, "0" = nein, sonst NULL = automatisch nach Nummer
+  const rettungswache_wert = (wert) => (wert === "1" ? 1 : wert === "0" ? 0 : null);
+
   // Wache bearbeiten
   const db_wache_update = (wache) => {
     return new Promise((resolve, reject) => {
@@ -2874,7 +2877,8 @@ module.exports = (db, app_cfg) => {
           name_erweiterung = ?,
           wgs84_x = ?,
           wgs84_y = ?,
-          aktiv = ?
+          aktiv = ?,
+          rettungswache = ?
         WHERE id = ?;
       `);
         const info = stmt.run(
@@ -2895,6 +2899,7 @@ module.exports = (db, app_cfg) => {
           wache.wgs84_x,
           wache.wgs84_y,
           wache.aktiv === "on" ? 1 : 0,
+          rettungswache_wert(wache.rettungswache),
           wache.id
         );
         resolve(info.changes);
@@ -2938,9 +2943,10 @@ module.exports = (db, app_cfg) => {
           name_beschreibung,
           wgs84_x,
           wgs84_y,
-          aktiv
+          aktiv,
+          rettungswache
         ) VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         );
       `);
         const info = stmt.run(
@@ -2959,7 +2965,8 @@ module.exports = (db, app_cfg) => {
           wache.name_beschreibung,
           wache.wgs84_x,
           wache.wgs84_y,
-          wache.aktiv === "on" ? 1 : 0
+          wache.aktiv === "on" ? 1 : 0,
+          rettungswache_wert(wache.rettungswache)
         );
         resolve(info.lastInsertRowid);
       } catch (error) {
@@ -3292,46 +3299,56 @@ module.exports = (db, app_cfg) => {
     }
   };
 
-  // Ticker-Quellen: alle Leitstellen und Kreise aus waip_wachen mit ihrer Kalender-Adresse (leer = keine)
+  // Ticker-Quellen: alle Leitstellen und Kreise aus waip_wachen mit ihren Kalendern (leere Liste = keine)
   const db_ticker_quellen_liste = () => {
     try {
-      return db
+      const ebenen = db
         .prepare(`
-          SELECT e.nr, e.name, e.leitstelle, q.url, q.geaendert_von, q.geaendert_am FROM (
+          SELECT nr, name, leitstelle FROM (
             SELECT DISTINCT nr_leitstelle AS nr, name_leitstelle AS name, nr_leitstelle AS leitstelle
               FROM waip_wachen WHERE nr_leitstelle IS NOT NULL AND nr_leitstelle <> '0' AND aktiv = 1
             UNION
             SELECT DISTINCT nr_kreis AS nr, name_kreis AS name, nr_leitstelle AS leitstelle
               FROM waip_wachen WHERE nr_kreis IS NOT NULL AND nr_kreis <> '00' AND aktiv = 1
-          ) e
-          LEFT JOIN waip_ticker_quellen q ON q.nr = e.nr
-          ORDER BY e.leitstelle, LENGTH(e.nr), e.nr;
+          )
+          ORDER BY leitstelle, LENGTH(nr), nr;
         `)
         .all();
+      const kalender = db.prepare(`SELECT * FROM waip_ticker_quellen ORDER BY id;`).all();
+      return ebenen.map((e) => ({ ...e, kalender: kalender.filter((k) => k.nr === String(e.nr)) }));
     } catch (error) {
       throw new Error("Fehler beim Laden der Ticker-Quellen. " + error);
     }
   };
 
-  // Ticker-Quelle einer Leitstelle (1-stellig) oder eines Kreises (2-stellig) setzen, leere Adresse = löschen
-  const db_ticker_quelle_setzen = (nr, url, benutzer) => {
+  // Ticker-Kalender anlegen (ohne id) oder ändern
+  const db_ticker_quelle_speichern = ({ id, nr, url, name, notiz, nur_rettungsdienst }, benutzer) => {
     try {
-      if (!url) {
-        return db.prepare(`DELETE FROM waip_ticker_quellen WHERE nr = ?;`).run(nr).changes;
+      const werte = [url, name, notiz, nur_rettungsdienst ? 1 : 0, benutzer, new Date().toISOString()];
+      if (id) {
+        return db
+          .prepare(`UPDATE waip_ticker_quellen SET url = ?, name = ?, notiz = ?, nur_rettungsdienst = ?, geaendert_von = ?, geaendert_am = ? WHERE id = ? AND nr = ?;`)
+          .run(...werte, id, nr).changes;
       }
       return db
-        .prepare(`
-          INSERT INTO waip_ticker_quellen (nr, url, geaendert_von, geaendert_am) VALUES (?, ?, ?, ?)
-          ON CONFLICT(nr) DO UPDATE SET url = excluded.url, geaendert_von = excluded.geaendert_von, geaendert_am = excluded.geaendert_am;
-        `)
-        .run(nr, url, benutzer, new Date().toISOString()).changes;
+        .prepare(`INSERT INTO waip_ticker_quellen (url, name, notiz, nur_rettungsdienst, geaendert_von, geaendert_am, nr) VALUES (?, ?, ?, ?, ?, ?, ?);`)
+        .run(...werte, nr).changes;
     } catch (error) {
       throw new Error("Fehler beim Speichern einer Ticker-Quelle. " + error);
     }
   };
 
-  // Ticker-Quellen für eine Monitor-Nummer: Leitstelle und (ab Kreis-Ebene) der Kreis, jeweils mit Namen.
+  const db_ticker_quelle_loeschen = (id) => {
+    try {
+      return db.prepare(`DELETE FROM waip_ticker_quellen WHERE id = ?;`).run(id).changes;
+    } catch (error) {
+      throw new Error("Fehler beim Löschen einer Ticker-Quelle. " + error);
+    }
+  };
+
+  // Ticker-Quellen für eine Monitor-Nummer: Kalender der Leitstelle und (ab Kreis-Ebene) des Kreises.
   // Monitor einer Leitstelle: nur deren Ticker; Kreis, Träger, Wache: Leitstelle + Kreis.
+  // name = Anzeigename des Kalenders, ohne Angabe der Name der Leitstelle bzw. des Kreises.
   const db_ticker_quellen_fuer_nr = (wachen_nr) => {
     try {
       const nr = String(wachen_nr ?? "").trim();
@@ -3349,16 +3366,35 @@ module.exports = (db, app_cfg) => {
           kreis = { nr: zeile.nr_kreis, name: zeile.name_kreis };
         }
       }
-      const url_von = db.prepare(`SELECT url FROM waip_ticker_quellen WHERE nr = ?;`);
+      const kalender_von = db.prepare(`SELECT url, name, nur_rettungsdienst FROM waip_ticker_quellen WHERE nr = ? ORDER BY id;`);
       const quellen = [];
       for (const [ebene, eintrag] of [["leitstelle", leitstelle], ["kreis", kreis]]) {
         if (!eintrag || !eintrag.nr) continue;
-        const q = url_von.get(String(eintrag.nr));
-        if (q && q.url) quellen.push({ ebene, nr: String(eintrag.nr), name: eintrag.name || "", url: q.url });
+        for (const k of kalender_von.all(String(eintrag.nr))) {
+          quellen.push({ ebene, nr: String(eintrag.nr), name: k.name || eintrag.name || "", url: k.url, nur_rettungsdienst: k.nur_rettungsdienst === 1 });
+        }
       }
       return quellen;
     } catch (error) {
       throw new Error(`Fehler beim Ermitteln der Ticker-Quellen für ${wachen_nr}. ` + error);
+    }
+  };
+
+  // Zeigt ein Monitor Ticker-Meldungen, die nur für den Rettungsdienst gedacht sind?
+  // "uebersicht" = ja, gekennzeichnet (global, Leitstelle, Kreis), "ja" = Rettungswache bzw. Träger mit mindestens
+  // einer Rettungswache, "nein" = alle anderen. Rettungswache: Schalter in der Wachenverwaltung, sonst Nummer xx90xx.
+  const db_ticker_rettungsdienst = (wachen_nr) => {
+    try {
+      const nr = String(wachen_nr ?? "").trim();
+      if (nr.length <= 2) return "uebersicht";
+      const nach_nummer = nr.slice(2, 4) === "90" ? 1 : 0;
+      const zeile =
+        nr.length === 6
+          ? db.prepare(`SELECT rettungswache AS rd FROM waip_wachen WHERE nr_wache = ? ORDER BY aktiv DESC LIMIT 1;`).get(Number(nr))
+          : db.prepare(`SELECT MAX(COALESCE(rettungswache, ?)) AS rd FROM waip_wachen WHERE nr_kreis = ? AND nr_traeger = ? AND aktiv = 1;`).get(nach_nummer, nr.slice(0, 2), nr.slice(2, 4));
+      return (zeile?.rd ?? nach_nummer) === 1 ? "ja" : "nein";
+    } catch (error) {
+      throw new Error(`Fehler beim Ermitteln der Rettungswache für ${wachen_nr}. ` + error);
     }
   };
 
@@ -3454,8 +3490,10 @@ module.exports = (db, app_cfg) => {
     db_kreise_fuer_nr,
     db_wetter_uebersicht,
     db_ticker_quellen_liste,
-    db_ticker_quelle_setzen,
+    db_ticker_quelle_speichern,
+    db_ticker_quelle_loeschen,
     db_ticker_quellen_fuer_nr,
+    db_ticker_rettungsdienst,
     db_user_get_config_standby,
     db_user_set_config_standby,
     db_alarmdaten_filter_aktiv,
