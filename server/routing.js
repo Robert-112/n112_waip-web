@@ -1145,7 +1145,14 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   // Wache bearbeiten
   app.post("/adm_edit_wachen/edit", auth.ensureDatenpflege, async (req, res) => {
     try {
+      // Nummer und Schalter "Rettungswache" bestimmen, ob ein Monitor Ticker-Meldungen des Rettungsdienstes zeigt
+      const ticker_merkmale = async () => {
+        const w = (await sql.db_wachen_get_all_full()).find((w) => w.id === Number(req.body.id));
+        return w ? `${w.nr_wache}|${w.rettungswache}|${w.aktiv}` : "";
+      };
+      const vorher = await ticker_merkmale();
       await sql.db_wache_update(req.body);
+      if ((await ticker_merkmale()) !== vorher) widgets.ticker_quellen_geaendert();
       config_event(req, `Wache ${req.body.nr_wache} (ID ${req.body.id}) wurde von ${req.user.user} bearbeitet (aktiv: ${req.body.aktiv ? "ja" : "nein"}).`, "wache-geaendert", "change", {
         wache_nr: req.body.nr_wache,
         ziel_id: req.body.id,
@@ -1431,6 +1438,17 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
   // Seite anzeigen: alle Ersetzungen, Probehören für die Sprachansage
   /* ##### Ticker-Quellen (Kalender der Leitstellen und Kreise) ##### */
 
+  // Höchstzahl je Leitstelle/Kreis: Leitstelle + Kreis + eigener Ticker bleiben unter den 10 Quellen des Kalender-Dienstes
+  const TICKER_MAX_KALENDER = 4;
+
+  const ticker_kalender_finden = (id) => {
+    for (const ebene of sql.db_ticker_quellen_liste()) {
+      const kalender = ebene.kalender.find((k) => k.id === Number(id));
+      if (kalender) return { ebene, kalender };
+    }
+    return {};
+  };
+
   app.get("/adm_edit_ticker", auth.ensureDatenpflege, async (req, res, next) => {
     try {
       const quellen = sql.db_ticker_quellen_liste();
@@ -1441,6 +1459,8 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
         quellen: quellen,
         kalender_aktiv: widgets.kalender_aktiv,
         kalender_url: app_cfg.widgets.kalender_url,
+        max_kalender: TICKER_MAX_KALENDER,
+        herkunft_anzeigen: app_cfg.widgets.ticker_quelle,
         error: req.query.error || null,
         success: req.query.success || null,
       });
@@ -1452,60 +1472,72 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
     }
   });
 
+  // Kalender anlegen (ohne id) oder ändern
   app.post("/adm_edit_ticker/speichern", auth.ensureDatenpflege, async (req, res) => {
     const zurueck = (art, text) => res.redirect("/adm_edit_ticker?" + art + "=" + encodeURIComponent(text));
+    const feld = (name, max) => String(req.body[name] || "").replace(/\s+/g, " ").trim().slice(0, max);
     try {
-      const nr = String(req.body.nr || "").trim();
-      const bekannt = sql.db_ticker_quellen_liste().find((q) => q.nr === nr);
-      if (!/^\d{1,2}$/.test(nr) || !bekannt) return zurueck("error", "Unbekannte Leitstelle bzw. unbekannter Kreis.");
-      const eingabe = String(req.body.url || "").trim().slice(0, 2000);
-      let url = "";
-      let domain = null;
-      if (eingabe) {
-        try {
-          const geprueft = await widgets.kalender_url_pruefen(eingabe, "ticker");
-          url = geprueft.url;
-          domain = geprueft.domain;
-        } catch (error) {
-          if (error instanceof widgets.KalenderFehler) return zurueck("error", `${bekannt.name}: ${error.message}`);
-          throw error;
-        }
+      const nr = feld("nr", 2);
+      const id = Number(req.body.id) || null;
+      const ebene = sql.db_ticker_quellen_liste().find((e) => e.nr === nr);
+      if (!/^\d{1,2}$/.test(nr) || !ebene) return zurueck("error", "Unbekannte Leitstelle bzw. unbekannter Kreis.");
+      if (id && !ebene.kalender.some((k) => k.id === id)) return zurueck("error", `${ebene.name}: Der Kalender ist nicht mehr vorhanden.`);
+      if (!id && ebene.kalender.length >= TICKER_MAX_KALENDER) return zurueck("error", `${ebene.name}: Es sind höchstens ${TICKER_MAX_KALENDER} Kalender möglich.`);
+      let geprueft;
+      try {
+        geprueft = await widgets.kalender_url_pruefen(feld("url", 2000));
+      } catch (error) {
+        if (error instanceof widgets.KalenderFehler) return zurueck("error", `${ebene.name}: ${error.message}`);
+        throw error;
       }
-      sql.db_ticker_quelle_setzen(nr, url, req.user.user);
-      logger.event(`Ticker-Quelle ${bekannt.name} (${nr}) von ${req.user.user} ${url ? "gesetzt" : "entfernt"}.`, {
-        ...logger.from_req(req),
-        action: "ticker-quelle",
-        category: "configuration",
-        type: "change",
-        outcome: "success",
-        wachalarm: { ticker_quelle: { nr: nr, domain: domain || undefined, entfernt: !url } },
+      if (ebene.kalender.some((k) => k.url === geprueft.url && k.id !== id)) return zurueck("error", `${ebene.name}: Dieser Kalender ist bereits eingetragen.`);
+      const eintrag = { id, nr, url: geprueft.url, name: feld("name", 30), notiz: feld("notiz", 200), nur_rettungsdienst: req.body.zielgruppe === "rettungsdienst" };
+      if (!sql.db_ticker_quelle_speichern(eintrag, req.user.user)) return zurueck("error", `${ebene.name}: Der Kalender ist nicht mehr vorhanden.`);
+      const bezeichnung = eintrag.name || ebene.name;
+      config_event(req, `Ticker-Kalender ${bezeichnung} (${nr}) von ${req.user.user} ${id ? "geändert" : "angelegt"}.`, "ticker-quelle", id ? "change" : "creation", {
+        ticker_quelle: { nr, domain: geprueft.domain || undefined, nur_rettungsdienst: eintrag.nur_rettungsdienst },
       });
       widgets.ticker_quellen_geaendert();
-      zurueck("success", `Ticker-Quelle für ${bekannt.name} ${url ? "gespeichert" : "entfernt"}.`);
+      zurueck("success", `${ebene.name}: Ticker-Kalender „${bezeichnung}“ gespeichert.`);
     } catch (error) {
       logger.log("error", error);
-      zurueck("error", "Fehler beim Speichern der Ticker-Quelle.");
+      zurueck("error", "Fehler beim Speichern des Ticker-Kalenders.");
+    }
+  });
+
+  app.post("/adm_edit_ticker/loeschen", auth.ensureDatenpflege, async (req, res) => {
+    const zurueck = (art, text) => res.redirect("/adm_edit_ticker?" + art + "=" + encodeURIComponent(text));
+    try {
+      const { ebene, kalender } = ticker_kalender_finden(req.body.id);
+      if (!kalender) return zurueck("error", "Der Kalender ist nicht mehr vorhanden.");
+      sql.db_ticker_quelle_loeschen(kalender.id);
+      const bezeichnung = kalender.name || ebene.name;
+      config_event(req, `Ticker-Kalender ${bezeichnung} (${ebene.nr}) von ${req.user.user} entfernt.`, "ticker-quelle", "deletion", { ticker_quelle: { nr: ebene.nr, entfernt: true } });
+      widgets.ticker_quellen_geaendert();
+      zurueck("success", `${ebene.name}: Ticker-Kalender „${bezeichnung}“ entfernt.`);
+    } catch (error) {
+      logger.log("error", error);
+      zurueck("error", "Fehler beim Entfernen des Ticker-Kalenders.");
     }
   });
 
   // Status aller eingetragenen Ticker-Kalender (laufende Meldungen, Stand, Fehler) für die Tabelle
   app.post("/adm_edit_ticker/status", auth.ensureDatenpflege, checkContentType, async (req, res) => {
     try {
-      const quellen = sql.db_ticker_quellen_liste().filter((q) => q.url).map((q) => ({ nr: q.nr, url: q.url }));
-      res.json({ status: await widgets.ticker_quellen_status(quellen) });
+      const kalender = sql.db_ticker_quellen_liste().flatMap((e) => e.kalender);
+      res.json({ status: await widgets.ticker_quellen_status(kalender) });
     } catch (error) {
       res.status(error instanceof widgets.KalenderFehler ? 502 : 500).json({ error: error.message });
     }
   });
 
-  // aktuelle Meldungen einer Ticker-Quelle bzw. Status des Kalender-Dienstes (Admin-Seite)
+  // aktuelle Meldungen eines Ticker-Kalenders bzw. Status des Kalender-Dienstes (Admin-Seite)
   app.post("/adm_edit_ticker/test", auth.ensureDatenpflege, checkContentType, async (req, res) => {
     try {
-      if (!req.body.nr) return res.json(await widgets.kalender_dienst_status());
-      const nr = String(req.body.nr).trim();
-      const quelle = sql.db_ticker_quellen_liste().find((q) => q.nr === nr);
-      if (!quelle || !quelle.url) return res.status(404).json({ error: "Für diese Nummer ist kein Ticker-Kalender eingetragen." });
-      res.json(await widgets.ticker_testen(quelle.url));
+      if (!req.body.id) return res.json(await widgets.kalender_dienst_status());
+      const { kalender } = ticker_kalender_finden(req.body.id);
+      if (!kalender) return res.status(404).json({ error: "Dieser Ticker-Kalender ist nicht mehr vorhanden." });
+      res.json(await widgets.ticker_testen(kalender.url));
     } catch (error) {
       res.status(error instanceof widgets.KalenderFehler ? 502 : 500).json({ error: error.message });
     }

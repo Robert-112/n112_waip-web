@@ -1,5 +1,14 @@
+//- Kennfarbe der Instanz (APP_INFO_FARBE, z.B. intern = grün, öffentlich = blau):
+//- kleine Kachel wie auf Startseite/Dashboard, Akzent rechts
+- const farbe = public.app_info_farbe
+- const instanz = farbe ? public.app_info.replace(/^\((.*)\)$/, '$1') : ''
 footer.footer
-  .container-fluid
-    .d-flex.justify-content-between
+  .container-fluid.h-100
+    .d-flex.justify-content-between.align-items-center.h-100
       .span.text-muted.text-start &copy; #{public.company} - #{new Date().getFullYear()}
-      .span.text-muted.text-end= public.version + ' ' + public.app_info
+      if instanz
+        .card.d-block.border-0.border-end.border-4.px-3.py-1.lh-base.text-muted.text-nowrap(class='border-' + farbe)
+          = public.version + ' '
+          span.ms-1(class='text-' + farbe)= instanz
+      else
+        .span.text-muted.text-end= public.version + ' ' + public.app_info

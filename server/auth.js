@@ -59,6 +59,7 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
     "/monitore/neu_laden": "/monitore",
     "/monitore/entfernen": "/monitore",
     "/adm_edit_wetter": "/adm_edit_wetter",
+    "/adm_edit_ticker": "/adm_edit_ticker",
     "/adm_edit_users": "/adm_edit_users",
     "/adm_edit_wachen": "/adm_edit_wachen",
     "/adm_edit_replace": "/adm_edit_replace",

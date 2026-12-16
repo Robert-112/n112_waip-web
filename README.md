@@ -108,12 +108,13 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
     - das aktuelle Wetter mit Höchst- und Tiefstwert sowie die Vorhersage für die nächsten zwei Tage (die Wetteranzeige wird so groß, wie es der Platz erlaubt)
     - amtliche Unwetterwarnungen des Deutschen Wetterdienstes
     - die Waldbrandgefahrenstufe (ab einer einstellbaren Stufe)
-    - die nächsten Termine aus einem Kalender (iCal/ICS), z.B. Dienstabende
+    - die nächsten Termine aus einem Kalender (iCal/ICS), z.B. Dienstabende (höchstens 4 aus den nächsten 30 Tagen, für alle Monitore einstellbar)
     - ein Ticker mit aktuellen Meldungen am unteren Rand, wichtige Meldungen in einer eigenen roten Zeile (nur angemeldete Monitore, nie im Einsatz)
 - alle Daten holt ausschließlich der Server, die Alarmmonitore selbst benötigen keinen Zugriff auf das Internet
 - die Wetterdaten stammen vom Deutschen Wetterdienst und werden über einen selbst betriebenen [Bright Sky](https://brightsky.dev/)-Dienst abgerufen
 - Termine und Ticker-Meldungen holt ein eigener Kalender-Dienst (Docker) aus SOGo, Nextcloud o.ä. (`WIDGET_KALENDER_URL`); die Meldungen werden im Kalender gepflegt: jeder laufende Termin ist eine Meldung, die Priorität „hoch“, `!!` vor dem Titel oder Schlagwörter wie „dringend“ machen sie rot, Priorität „normal“, `!` oder „wichtig“ gelb
-- der Ticker eines Monitors zeigt die Meldungen seiner Leitstelle und seines Kreises (Administration › Ticker-Quellen) sowie den eigenen Ticker-Kalender des Benutzers
+- der Ticker eines Monitors zeigt die Meldungen seiner Leitstelle und seines Kreises (Administration › Ticker-Quellen, jeweils mehrere Kalender möglich) sowie den eigenen Ticker-Kalender des Benutzers
+- Meldungen mit der Kategorie `Rettungsdienst` oder `#RD` im Titel erscheinen nur auf Rettungswachen sowie auf Kreis- und Leitstellen-Monitoren
 - angemeldete Benutzer haben das Wetter standardmäßig eingeschaltet (unter `Einstellungen` abschaltbar), schalten dort den Kalender ein und tragen ihren Ticker-Kalender ein; für Monitore ohne Anmeldung gilt `WIDGET_WETTER_STANDARD`, einzelne Monitore lassen sich mit `wetter=on/off` umschalten
 - erlaubt sind nur öffentliche Kalender (ohne Login) von Servern, die der Betreiber freigegeben hat (`KALENDER_DOMAINS` im Kalender-Dienst); die Einstellungen zeigen diese Server und unter jeder gespeicherten Adresse, ob die Verbindung funktioniert
 - der gesamte Inhalt wandert regelmäßig ein Stück über den Bildschirm, der Ticker läuft ständig und wechselt leicht die Höhe, damit sich nichts in das Display einbrennt
@@ -204,7 +205,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
     - Anzeige der aktuell hinterlegten Einsätze
     - Anzeige einiger Log-Einträge
     - Pflege der Wetter-Standorte für die Standby-Anzeige
-    - Pflege der Ticker-Quellen (Kalender der Leitstellen und Kreise)
+    - Pflege der Ticker-Quellen (Kalender der Leitstellen und Kreise, mit Anzeigename und Zielgruppe)
     - Pflege von Ersetzungen für die Sprachansage, inkl. Probehören der Aussprache
 - Benutzer mit der lokalen Rolle "Datenpfleger" dürfen die Stammdaten pflegen (Wachen, Wetter-Standorte, Ticker-Quellen, Ersetzungen und Aussprache), sehen aber keine Benutzerverwaltung, Einsätze, verbundenen Clients und Logs
 - Benutzer mit der lokalen Rolle "Wachen-Admin" verwalten die ihnen zugewiesenen Monitor-Logins in der „Monitorübersicht“: verbunden/Einsatz/getrennt mit „zuletzt gesehen“, Monitor-Einstellungen, Beschreibung, Neuladen aus der Ferne. Rechte, Passwörter und die übrige Administration bleiben den Administratoren vorbehalten
@@ -277,6 +278,15 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 ---
 
 # Versionsverlauf
+
+## 2.2.4-e (Dezember 2026)
+
+- Ticker: Meldungen nur für den Rettungsdienst, gekennzeichnet im Kalender mit der Kategorie `Rettungsdienst` oder `#RD` im Titel. Sie erscheinen auf Rettungswachen (Nummer xx90xx, Ausnahmen in der Wachenverwaltung einstellbar) sowie mit dem Zusatz „RD“ auf Kreis- und Leitstellen-Monitoren
+- Ticker: bis zu 4 Kalender je Leitstelle und Kreis, jeweils mit Anzeigename (steht im Ticker vor der Meldung, z.B. „Lagedienst“), Zielgruppe (alle / nur Rettungsdienst) und interner Notiz; bestehende Einträge werden übernommen
+- dafür zuerst den Kalender-Dienst auf Version 1.1.0 aktualisieren (`docker compose up -d --build`), danach den Wachalarm; sonst steht `#RD` vorübergehend als Text im Ticker
+- Standby-Termine: gesucht wird jetzt in den nächsten 30 statt 3 Tagen, angezeigt werden weiterhin höchstens die nächsten 4 Termine. Dafür in der `.env` des Kalender-Dienstes `TERMINE_TAGE=30` setzen und `docker compose up -d` ausführen
+- `WIDGET_ICAL_MAX` (höchstens x Termine im Standby) wirkt jetzt auch für Werte über 4
+- Fußzeile: kleine Kachel mit farbigem Akzent als Kennzeichnung der Server-Instanz, z.B. grün für `(intern)` und blau für `(öffentlich)`; neue Einstellung `APP_INFO_FARBE` in der `.env` (`success` = grün, `info` = blau), ohne Angabe bleibt die Fußzeile wie bisher
 
 ## 2.2.4-d (Dezember 2026)
 

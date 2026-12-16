@@ -85,6 +85,13 @@ block content
               .col-md-6
                 label.form-label(for='w_name_erweiterung') Erweiterung
                 input#w_name_erweiterung.form-control(type='text', name='name_erweiterung')
+              .col-12
+                label.form-label(for='w_rettungswache') Rettungsdienst-Meldungen im Ticker
+                select#w_rettungswache.form-select(name='rettungswache', aria-describedby='w_rettungswache_hilfe')
+                  option(value='') automatisch nach Wachennummer
+                  option(value='1') ja, ist eine Rettungswache
+                  option(value='0') nein, ist keine Rettungswache
+                #w_rettungswache_hilfe.form-text Automatisch gelten Nummern nach dem Muster xx90xx als Rettungswache. Nur für Ausnahmen umstellen.
 
             h3.h6.text-body-secondary.mb-2 Zuordnung
             .row.g-2.mb-3
@@ -151,6 +158,15 @@ block content
       document.getElementById("wacheModal").addEventListener("shown.bs.modal", () => karte.zeigen());
       const form = document.getElementById("wacheForm");
 
+      // Rettungswache: automatisch gilt die Nummer xx90xx, die Auswahl zeigt, was das für diese Wache bedeutet
+      const nr_feld = document.getElementById("w_nr_wache");
+      const rd_automatisch = () => {
+        const nr = nr_feld.value.trim();
+        document.getElementById("w_rettungswache").options[0].textContent =
+          "automatisch nach Wachennummer" + (/^\d{6}$/.test(nr) ? (nr.slice(2, 4) === "90" ? ": ja" : ": nein") : "");
+      };
+      nr_feld.addEventListener("input", rd_automatisch);
+
       function oeffnen(w) {
         form.reset();
         form.action = w ? "/adm_edit_wachen/edit" : "/adm_edit_wachen/create";
@@ -159,6 +175,8 @@ block content
         document.getElementById("w_loeschen_id").value = w ? w.id : "";
         document.getElementById("w_loeschen").classList.toggle("d-none", !w);
         FELDER.forEach((f) => (document.getElementById("w_" + f).value = w && w[f] != null ? w[f] : ""));
+        document.getElementById("w_rettungswache").value = w && w.rettungswache != null ? String(w.rettungswache) : "";
+        rd_automatisch();
         document.getElementById("w_aktiv").checked = w ? w.aktiv == 1 : true;
         modal.show();
       }
