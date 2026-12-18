@@ -10,7 +10,7 @@ mixin navlink(href, text, icon, aktiv)
 - const istAdmin = ['Benutzer und Rechte verwalten', 'Wachen verwalten', 'Wetter-Standorte verwalten', 'Verknüpfte Wachen verwalten', 'Ersetzungen verwalten', 'Ticker-Quellen verwalten', 'Verbundene PCs/Benutzer', 'Akutelle Einsätze', 'Log-Datei', 'Monitorübersicht'].includes(seite)
 
 header
-  // Fixed navbar
+  //- Fixed navbar
   nav.navbar.navbar-expand-lg.bg-primary.fixed-top(data-bs-theme='dark')
     .container-fluid
       a.navbar-brand(href='/')= public.app_name
@@ -87,6 +87,6 @@ header
                   i.bi.bi-box-arrow-right.me-1(aria-hidden='true')
                   | #{user.user} abmelden
           else
-            // login nur anzeigen, wenn aktiviert
+            //- login nur anzeigen, wenn aktiviert
             if public.show_login
               +navlink('/login', 'Anmelden', 'bi-box-arrow-in-right', seite == 'Login')

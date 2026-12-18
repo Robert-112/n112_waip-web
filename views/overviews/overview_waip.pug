@@ -13,7 +13,7 @@ block content
   main(role='main')
     .container
       +seitenkopf('Alarmmonitor', 'Wählen Sie aus, welche Wachalarme im Vollbild angezeigt werden sollen.', 'bi-display')
-      // Freitextsuche
+      //- Freitextsuche
       .position-relative.mb-4
         .input-group.input-group-lg
           span.input-group-text
@@ -44,7 +44,7 @@ block content
           +kachel('Kreis', 'info', 'bi-map')
             p.card-text Zeigt alle Wachalarme des gesamten Kreises (in Abhängigkeit der freigeschalteten Wachen) an.
             +auswahl('info', 'kreis', 'Kreis auswählen')
-      // Optionen für den anschließend gewählten Alarmmonitor
+      //- Optionen für den anschließend gewählten Alarmmonitor
       .card.border-0.mt-4.mb-4
         .card-body
           h2.h5.card-title.d-flex.align-items-center.gap-2
@@ -65,7 +65,7 @@ block content
               //- Standard an (WIDGET_WETTER_STANDARD): Schalter blendet aus, sonst blendet er ein
               input#wetterSchalter.form-check-input(type='checkbox' role='switch' data-wert=(widgets_wetter_standard ? 'off' : 'on'))
               label.form-check-label(for='wetterSchalter')= widgets_wetter_standard ? 'Wetter und Unwetterwarnungen im Standby ausblenden' : 'Wetter und Unwetterwarnungen im Standby anzeigen (auch ohne Anmeldung)'
-    // Client-seitige Suchlogik + rmld=off Handling
+    //- Client-seitige Suchlogik + rmld=off Handling
     script.
       (function(){
         var data = !{JSON.stringify(list_wachen || [])};

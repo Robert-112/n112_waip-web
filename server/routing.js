@@ -814,7 +814,10 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
           session_max_age: app_cfg.global.session_cookie_max_age,
         });
       } else {
-        throw `Dashboard oder Einsatz mit der UUID ${dbrd_uuid} nicht (mehr) vorhanden!`;
+        // unbekannte oder ungültige UUID: kein Serverfehler, sondern 404 (wie bei /waip/<nr>)
+        const err = new Error("Dieser Einsatz ist nicht (mehr) vorhanden.");
+        err.status = 404;
+        return next(err);
       }
     } catch (error) {
       const err = new Error(`Fehler beim Laden der Seite /dbrd/<dbrd_uuid>. ` + error);

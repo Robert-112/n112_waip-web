@@ -1,4 +1,4 @@
-// BUG: Darstellung in Safari-Mobil fehlerhaft (generell Mobil, ggf. extra Darstellung)
+//- BUG: Darstellung in Safari-Mobil fehlerhaft (generell Mobil, ggf. extra Darstellung)
 #waiptableau
   .fullheight
     #einsatz_art.row.g-0.h-12-5_ls.h-7_p.w-100.mb-2.bg-dark.rounded
@@ -25,9 +25,9 @@
             #standbytimer-bar.progress-bar.progress-bar-striped(role='progressbar', aria-valuenow='0', aria-valuemin='0', aria-valuemax='100', style='width: 0%')
             div#standbytimer-text.d-flex.justify-content-center.align-items-center.position-absolute.w-100.h-100
         #map.h-96_ls.h-95_p.rounded
-          // Inset-Karte (Detailansicht Einsatzort), nur bei Punkt-Einsatz mit Vollberechtigung
+          //- Inset-Karte (Detailansicht Einsatzort), nur bei Punkt-Einsatz mit Vollberechtigung
           #map-inset.d-none
-          // Vorausgelagerter Toast für blockierte Audioausgabe (initial versteckt)
+          //- Vorausgelagerter Toast für blockierte Audioausgabe (initial versteckt)
           #audio-toast-container.d-none
             .toast.bg-danger.text-white.audio-blocked-toast(id='audio-blocked-toast' role='alert' aria-live='assertive' aria-atomic='true' data-bs-autohide='false')
               .toast-body.p-1.d-flex.align-items-start
@@ -72,7 +72,7 @@
                   .col-6.border.rounded-bottom.h-20.d-flex.align-items-center.justify-content-center.p-1.tf_singleline
                     div MED&nbsp;
                       #med-counter.badge.bg-primary.badge.p-1 0
-            // TODO: Rueckmedlung ohne Rueckmeldung ausbleden
+            //- TODO: Rueckmedlung ohne Rueckmeldung ausbleden
               .d-flex.fustify-content-between.fw-bold.h-30
               .list-group.list-group-horizontal.text-center.w-100.h-100
                 .list-group-item.flex-fill.text-success.py-0.align-self-center
@@ -117,7 +117,7 @@
               | -Straße Hsnr-
           #container_einsatzmittel.col-7.h-45
             .h-100.w-100t
-              //#em_alarmiert_new.row.h-100.d-flex.align-content-star.p-3.flex-wrap-reverse
+              //-#em_alarmiert_new.row.h-100.d-flex.align-content-star.p-3.flex-wrap-reverse
               #em_alarmiert_new.row.h-100.d-flex.justify-content-end.align-items-end.p-3
                 .h-14.col-6.p-1
                   .px-1.w-100.h-100.d-flex.align-items-center.rounded.bg-secondary Einsatzmittel 1
@@ -140,6 +140,6 @@
           #container_weitere.col-12.h-5.text-muted.h-100.d-flex.justify-content-center.p-1.tf_singleline
             #em_weitere -weiteres Einsatzmittel 1-, -weiteres Einsatzmittel 2-, -weiteres Einsatzmittel n-
           #container_besonderheiten.col-12.h-15.rounded.bg-dark.fw-bold.text-info.d-flex.align-items-center.tf_multiline
-            // TODO: Besonderheiten bei neuer Alarmierung neu in der größe angpassen
+            //- TODO: Besonderheiten bei neuer Alarmierung neu in der größe angpassen
             #besonderheiten.pe-2 -Besonderheiten-
   audio#audio(controls='')
