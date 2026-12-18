@@ -282,6 +282,7 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 ## 2.2.4-f (Dezember 2026)
 
 - Geräteanmeldung nur noch mit vom Proxy geprüftem Zertifikat (`X-SSL-Client-Verify: SUCCESS`)
+- unbekannte Dashboard-Adressen liefern 404 statt Serverfehler, keine Entwickler-Kommentare im HTML
 
 > Hinweis zum Update: Der Proxy muss `X-SSL-Client-Verify $ssl_client_verify` mitsenden, sonst schlägt die Geräteanmeldung fehl. Adressen ohne Client-Zertifikat leeren beide Header (siehe Handbuch, Server-Einstellungen).
 
