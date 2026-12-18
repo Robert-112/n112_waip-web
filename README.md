@@ -279,6 +279,12 @@ Die nachfolgend aufgeführten Funktionen stehen im **`Wachalarm IP-Web`** genere
 
 # Versionsverlauf
 
+## 2.2.4-f (Dezember 2026)
+
+- Geräteanmeldung nur noch mit vom Proxy geprüftem Zertifikat (`X-SSL-Client-Verify: SUCCESS`)
+
+> Hinweis zum Update: Der Proxy muss `X-SSL-Client-Verify $ssl_client_verify` mitsenden, sonst schlägt die Geräteanmeldung fehl. Adressen ohne Client-Zertifikat leeren beide Header (siehe Handbuch, Server-Einstellungen).
+
 ## 2.2.4-e (Dezember 2026)
 
 - Ticker: Meldungen nur für den Rettungsdienst (Kategorie `Rettungsdienst` oder `#RD` im Titel)

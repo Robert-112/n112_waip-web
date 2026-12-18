@@ -189,9 +189,16 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
   );
 
   // Optionen für die Trusted Header Strategie, Schreibweise der Header ist entscheidend!
+  // Beide Header muss der Proxy selbst setzen (nginx: $ssl_client_s_dn und $ssl_client_verify). Fehlt einer,
+  // lehnt die Strategy die Anmeldung ohne Aufruf der Prüffunktion ab.
   var certOptions = {
-    headers: ["x-ssl-client-dn"],
+    headers: ["x-ssl-client-dn", "x-ssl-client-verify"],
   };
+
+  // Hat der Proxy das Client-Zertifikat erfolgreich geprüft? nginx setzt $ssl_client_verify auf SUCCESS,
+  // FAILED:<Grund> oder NONE. Zweite Sicherung, falls ein Proxy den DN-Header vom Client ungeprüft durchreicht:
+  // ein gefälschter DN allein genügt dann nicht mehr, der Proxy muss auch X-SSL-Client-Verify überschreiben.
+  const zertifikatGeprueft = (headers) => String((headers && headers["x-ssl-client-verify"]) || "").trim() === "SUCCESS";
 
   // CN aus dem Subject-DN des Client-Zertifikats lesen, unabhängig von der Reihenfolge der Bestandteile
   // (ältere iPad-Zertifikate: "CN=…,OU=…,OU=…", neuere: "OU=…,OU=,CN=…"). Unterstützt RFC-2253-Format
@@ -237,6 +244,10 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
       try {
         // Überprüfen, ob der Header x-ssl-client-dn vorhanden ist und daraus DN und CN extrahieren
         const dn = requestHeaders["x-ssl-client-dn"];
+        if (!zertifikatGeprueft(requestHeaders)) {
+          logger.log("debug", "Client-Zertifikat vom Proxy nicht als geprüft gemeldet (X-SSL-Client-Verify): " + dn);
+          return done(null, false);
+        }
         const cn = cnAusDn(dn);
         if (!cn) {
           logger.log("debug", "Kein CN im Client-Zertifikat gefunden: " + dn);
@@ -650,5 +661,6 @@ module.exports = (app, app_cfg, sql, bcrypt, passport, io, logger) => {
     deleteUser: deleteUser,
     editUser: editUser,
     cnAusDn: cnAusDn,
+    zertifikatGeprueft: zertifikatGeprueft,
   };
 };

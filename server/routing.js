@@ -342,10 +342,17 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
         return res.redirect("/login?error=" + encodeURIComponent("Interner Fehler bei der Zertifikats-Authentifizierung."));
       }
       if (!user) {
-        // CN aus dem vom Proxy gesetzten Header (Zertifikat wurde dort bereits geprüft)
+        // CN aus dem vom Proxy gesetzten Header; gilt nur, wenn der Proxy das Zertifikat als geprüft meldet
         const dn = req.headers["x-ssl-client-dn"];
         const cn = auth.cnAusDn(dn);
-        logger.event(`Anmeldung per Client-Zertifikat fehlgeschlagen (${dn ? "kein Benutzer für CN " + cn : "kein Zertifikat"}).`, {
+        const geprueft = auth.zertifikatGeprueft(req.headers);
+        const grund = !dn ? "kein-zertifikat" : !geprueft ? "zertifikat-ungeprueft" : "zertifikat-unbekannt";
+        const text = {
+          "kein-zertifikat": "kein Zertifikat",
+          "zertifikat-ungeprueft": "Zertifikat vom Proxy nicht als geprüft gemeldet, CN " + cn,
+          "zertifikat-unbekannt": "kein Benutzer für CN " + cn,
+        }[grund];
+        logger.event(`Anmeldung per Client-Zertifikat fehlgeschlagen (${text}).`, {
           ...logger.from_req(req),
           user: cn ? { name: cn } : undefined,
           level: "warn",
@@ -353,7 +360,7 @@ module.exports = function (app, sql, app_cfg, passport, auth, saver, logger, tts
           category: "authentication",
           type: "start",
           outcome: "failure",
-          reason: dn ? "zertifikat-unbekannt" : "kein-zertifikat",
+          reason: grund,
           wachalarm: { login_methode: "zertifikat" },
         });
         return res.redirect(
